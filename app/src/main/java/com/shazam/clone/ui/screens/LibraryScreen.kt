@@ -89,6 +89,18 @@ fun LibraryScreen(
         secondaryGlowColor = Color(0xFF0E6BD0),
         accentGlowColor = Color(0xFF00A8D8),
         intensity = 0.78f,
+        floatingOverlay = { dockHazeState ->
+            GlassFloatingDock(
+                currentScreen = AppScreen.LIBRARY,
+                onNavigate = onNavigate,
+                onOpenSearch = onOpenSearch,
+                hazeState = dockHazeState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            )
+        },
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             Column(
@@ -273,16 +285,6 @@ fun LibraryScreen(
                     }
                 }
             }
-
-            GlassFloatingDock(
-                currentScreen = AppScreen.LIBRARY,
-                onNavigate = onNavigate,
-                onOpenSearch = onOpenSearch,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-            )
         }
     }
 }

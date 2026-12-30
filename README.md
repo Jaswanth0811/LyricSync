@@ -4,13 +4,13 @@ An Android music recognition app built with **Kotlin** and **Jetpack Compose** f
 
 ## Download
 
-The latest prebuilt release APK (**v1.0**, `versionCode 11`) is available from [GitHub Releases](https://github.com/Jaswanth0811/LyricSync/releases/latest) and in this repository root as **[`LyricSync.apk`](LyricSync.apk)**.
+The latest prebuilt release APK (**v1.0.1**, `versionCode 12`) is available from [GitHub Releases](https://github.com/Jaswanth0811/LyricSync/releases/latest) and in this repository root as **[`LyricSync.apk`](LyricSync.apk)**.
 
 - **Package:** `com.lyric.sync`
-- **Version:** `1.0` (`versionCode = 11`)
+- **Version:** `1.0.1` (`versionCode = 12`)
 - **Min SDK:** Android 7.0 (`API 24`)
 - **Target SDK:** Android 15 (`API 35`)
-- **SHA-256:** `774a3cf759b4a1cf89270468986aab43d77779c1eb94710d054a5a5ef577d91c`
+- **SHA-256:** `5ad604cea1bb1c60d6002e19ca134282e0aed6389833959a3a9bb6cd219a338f`
 
 > Enable **Install unknown apps** for your file manager/browser on Android to install `LyricSync.apk`. Once installed, future updates download and install directly inside LyricSync without opening a browser.
 
@@ -57,7 +57,7 @@ The latest prebuilt release APK (**v1.0**, `versionCode 11`) is available from [
 
 ## Tech Stack
 - **Language:** Kotlin (JVM 17)
-- **UI:** Jetpack Compose, Material 3, Material Icons Extended, custom Liquid Glass modifiers
+- **UI:** Jetpack Compose, Material 3, Material Icons Extended, Haze 1.3.1 (real-time iOS Liquid Glass backdrop blur with adjustable intensity in Settings)
 - **Networking & Images:** OkHttp 4.12, Coil Compose 2.7
 - **Concurrency:** Kotlin Coroutines 1.9
 - **Audio Fingerprinting:** `com.github.hitenpatel:songprint:0.1.0` (via JitPack)

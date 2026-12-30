@@ -39,6 +39,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -67,10 +68,14 @@ import com.shazam.clone.ui.components.GlassCard
 import com.shazam.clone.ui.components.GlassCircleButton
 import com.shazam.clone.ui.components.GlassPalette
 import com.shazam.clone.ui.components.LiquidGlassSlider
+import com.shazam.clone.ui.components.LocalHazeState
 import com.shazam.clone.ui.components.ShareCardDialog
 import com.shazam.clone.ui.components.SongInfoView
 import com.shazam.clone.ui.components.SyncedLyricsView
+import com.shazam.clone.ui.components.liquidGlassBlur
 import com.shazam.clone.ui.components.liquidGlassGlint
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 
 /**
  * - Luminous full-bleed blurred album artwork backdrop
@@ -141,31 +146,39 @@ fun TrackDetailScreen(
     }
     val effectiveClockRunning = isThisTrackPlaying || isLiveClockRunning
 
+    val bgHazeState = remember { HazeState() }
     Box(modifier = modifier.fillMaxSize().background(Color(0xFF1A2C34))) {
-        // Luminous full-bleed blurred album artwork backdrop (airy & bright like Screenshots 1–3!)
-        AsyncImage(
-            model = track.highResArtworkUrl,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .fillMaxSize()
-                .blur(70.dp),
-        )
-        // Gentle translucent scrim so the album's natural colors shine right through the Liquid Glass
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color(0x380E1E26),
-                            Color(0x460D1A20),
-                            Color(0x78060B0E),
+                .hazeSource(state = bgHazeState),
+        ) {
+            // Luminous full-bleed blurred album artwork backdrop (airy & bright!)
+            AsyncImage(
+                model = track.highResArtworkUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .blur(62.dp),
+            )
+            // Gentle translucent scrim so the album's natural colors shine right through the Liquid Glass
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color(0x360E1E26),
+                                Color(0x460D1A20),
+                                Color(0x78060B0E),
+                            )
                         )
-                    )
-                ),
-        )
+                    ),
+            )
+        }
 
+        CompositionLocalProvider(LocalHazeState provides bgHazeState) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -341,11 +354,15 @@ fun TrackDetailScreen(
                     .padding(horizontal = 18.dp, vertical = 8.dp)
                     .height(50.dp)
                     .clip(RoundedCornerShape(50))
-                    .background(
-                        Brush.verticalGradient(listOf(Color(0x36FFFFFF), Color(0x1EFFFFFF), Color(0x28FFFFFF)))
+                    .liquidGlassBlur(
+                        tintColor = Color(0xFF10192E),
+                        baseTintAlpha = 0.24f,
                     )
-                    .liquidGlassGlint(topLeftAlpha = 0.35f, bottomRightAlpha = 0.14f, glintOffsetX = 0.25f)
-                    .border(1.dp, GlassPalette.CardRim, RoundedCornerShape(50))
+                    .background(
+                        Brush.verticalGradient(listOf(Color(0x28FFFFFF), Color(0x16FFFFFF), Color(0x1EFFFFFF)))
+                    )
+                    .liquidGlassGlint(topLeftAlpha = 0.30f, bottomRightAlpha = 0.12f, glintOffsetX = 0.25f)
+                    .border(0.9.dp, GlassPalette.CardRim, RoundedCornerShape(50))
                     .padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
@@ -482,6 +499,7 @@ fun TrackDetailScreen(
                     }
                 }
             }
+        }
         }
     }
 

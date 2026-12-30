@@ -84,12 +84,41 @@ fun HomeScreen(
         secondaryGlowColor = Color(0xFF282B78),
         accentGlowColor = Color(0xFF0E55A0),
         intensity = if (isListening || autoSyncRunning) 1.3f else 1.0f,
+        floatingOverlay = { dockHazeState ->
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (miniTrack != null) {
+                    MiniTrackGlassBar(
+                        track = miniTrack,
+                        isLiveSynced = isMiniLiveSynced,
+                        isPlaying = isMiniPlaying,
+                        onOpen = { onOpenMiniTrack(miniTrack) },
+                        onTogglePlay = { onToggleMiniPlay(miniTrack) },
+                        hazeState = dockHazeState,
+                    )
+                }
+
+                GlassFloatingDock(
+                    currentScreen = AppScreen.HOME,
+                    onNavigate = onNavigate,
+                    onOpenSearch = onOpenSearch,
+                    hazeState = dockHazeState,
+                )
+            }
+        },
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .navigationBarsPadding(),
+                .navigationBarsPadding()
+                .padding(bottom = if (miniTrack != null) 144.dp else 88.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             // Top bar: Long Sync pill (replaces Sources) left • optional Auto Sync live indicator • Settings right
@@ -222,29 +251,6 @@ fun HomeScreen(
             }
 
             Spacer(Modifier.weight(0.65f))
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                if (miniTrack != null) {
-                    MiniTrackGlassBar(
-                        track = miniTrack,
-                        isLiveSynced = isMiniLiveSynced,
-                        isPlaying = isMiniPlaying,
-                        onOpen = { onOpenMiniTrack(miniTrack) },
-                        onTogglePlay = { onToggleMiniPlay(miniTrack) },
-                    )
-                }
-
-                GlassFloatingDock(
-                    currentScreen = AppScreen.HOME,
-                    onNavigate = onNavigate,
-                    onOpenSearch = onOpenSearch,
-                )
-            }
         }
     }
 }

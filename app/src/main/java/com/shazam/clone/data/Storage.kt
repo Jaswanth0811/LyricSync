@@ -43,6 +43,7 @@ class Storage(context: Context) {
             popupGlassTheme = PopupGlassTheme.fromId(prefs.getString(KEY_POPUP_THEME, PopupGlassTheme.SMOKY.id).orEmpty()),
             popupCompactLyrics = prefs.getBoolean(KEY_POPUP_COMPACT, false),
             popupSafeZone = prefs.getBoolean(KEY_POPUP_SAFE_ZONE, true),
+            glassBlurLevel = prefs.getFloat(KEY_GLASS_BLUR, 24f).coerceIn(0f, 40f),
         )
     }
 
@@ -75,6 +76,7 @@ class Storage(context: Context) {
             .putString(KEY_POPUP_THEME, settings.popupGlassTheme.id)
             .putBoolean(KEY_POPUP_COMPACT, settings.popupCompactLyrics)
             .putBoolean(KEY_POPUP_SAFE_ZONE, settings.popupSafeZone)
+            .putFloat(KEY_GLASS_BLUR, settings.glassBlurLevel.coerceIn(0f, 40f))
             .apply()
     }
 
@@ -378,6 +380,7 @@ class Storage(context: Context) {
         private const val KEY_POPUP_THEME = "popup_glass_theme"
         private const val KEY_POPUP_COMPACT = "popup_compact_lyrics"
         private const val KEY_POPUP_SAFE_ZONE = "popup_safe_zone"
+        private const val KEY_GLASS_BLUR = "glass_blur_level"
         private const val KEY_HISTORY = "shazam_history"
         private const val KEY_RECENT_SEARCHES = "recent_searches"
         private const val KEY_FOLLOWED_ARTISTS = "followed_artists"

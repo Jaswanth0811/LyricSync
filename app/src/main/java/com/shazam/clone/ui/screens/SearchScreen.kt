@@ -89,6 +89,18 @@ fun SearchScreen(
         secondaryGlowColor = Color(0xFF0098CE),
         accentGlowColor = Color(0xFF6B3EF2),
         intensity = 0.8f,
+        floatingOverlay = { dockHazeState ->
+            GlassFloatingDock(
+                currentScreen = AppScreen.SEARCH,
+                onNavigate = onNavigate,
+                onOpenSearch = {},
+                hazeState = dockHazeState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            )
+        },
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             Column(
@@ -253,16 +265,6 @@ fun SearchScreen(
                     }
                 }
             }
-
-            GlassFloatingDock(
-                currentScreen = AppScreen.SEARCH,
-                onNavigate = onNavigate,
-                onOpenSearch = {},
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-            )
         }
     }
 }

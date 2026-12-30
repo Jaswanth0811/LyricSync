@@ -69,6 +69,18 @@ fun ChartsScreen(
         secondaryGlowColor = Color(0xFF6A3EE0),
         accentGlowColor = Color(0xFF14B4FF),
         intensity = 0.85f,
+        floatingOverlay = { dockHazeState ->
+            GlassFloatingDock(
+                currentScreen = AppScreen.CHARTS,
+                onNavigate = onNavigate,
+                onOpenSearch = onOpenSearch,
+                hazeState = dockHazeState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            )
+        },
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             Column(
@@ -256,16 +268,6 @@ fun ChartsScreen(
                     }
                 }
             }
-
-            GlassFloatingDock(
-                currentScreen = AppScreen.CHARTS,
-                onNavigate = onNavigate,
-                onOpenSearch = onOpenSearch,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-            )
         }
     }
 }

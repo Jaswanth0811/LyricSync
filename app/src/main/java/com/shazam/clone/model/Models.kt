@@ -273,6 +273,7 @@ data class AppSettings(
     val popupGlassTheme: PopupGlassTheme = PopupGlassTheme.SMOKY,
     val popupCompactLyrics: Boolean = false,
     val popupSafeZone: Boolean = true,
+    val glassBlurLevel: Float = 24f,
 )
 
 enum class PopupGlassTheme(val id: String, val label: String) {

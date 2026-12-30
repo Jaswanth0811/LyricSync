@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBackIosNew
+import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DeleteSweep
@@ -35,6 +36,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -62,8 +65,12 @@ import com.shazam.clone.ui.components.AmbientGlassBackground
 import com.shazam.clone.ui.components.GlassCard
 import com.shazam.clone.ui.components.GlassCircleButton
 import com.shazam.clone.ui.components.GlassPalette
+import com.shazam.clone.ui.components.liquidGlassBlur
 import com.shazam.clone.ui.components.liquidGlassGlint
 import com.shazam.clone.ui.theme.ShazamColors
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
+import kotlin.math.roundToInt
 
 @Composable
 fun SettingsScreen(
@@ -448,6 +455,135 @@ fun SettingsScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                             }
+                        }
+                    }
+                }
+
+                item {
+                    SectionLabel("APPEARANCE · LIQUID GLASS")
+                    GlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            val pct = ((settings.glassBlurLevel / 40f) * 100f).roundToInt().coerceIn(0, 100)
+                            val previewHaze = remember { HazeState() }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Rounded.BlurOn, null, tint = GlassPalette.AccentCyan, modifier = Modifier.size(21.dp))
+                                    Spacer(Modifier.width(10.dp))
+                                    Column {
+                                        Text("Glass blur", color = Color.White, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold)
+                                        Text(
+                                            text = when {
+                                                settings.glassBlurLevel < 2f -> "Crystal clear"
+                                                settings.glassBlurLevel < 14f -> "Subtle frost"
+                                                settings.glassBlurLevel < 28f -> "Balanced iOS glass"
+                                                else -> "Heavy frost"
+                                            },
+                                            color = Color.White.copy(alpha = 0.58f),
+                                            fontSize = 12.sp,
+                                        )
+                                    }
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text(
+                                        text = "$pct%",
+                                        color = GlassPalette.AccentCyan,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    if (settings.glassBlurLevel.roundToInt() != 24) {
+                                        Text(
+                                            text = "Reset",
+                                            color = Color.White.copy(alpha = 0.65f),
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(50))
+                                                .background(Color.White.copy(alpha = 0.12f))
+                                                .clickable { onUpdateSettings(settings.copy(glassBlurLevel = 24f)) }
+                                                .padding(horizontal = 9.dp, vertical = 3.dp),
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(12.dp))
+                            // Live interactive frosted preview showing real-time Haze blur over bright artwork stripes
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(62.dp)
+                                    .clip(RoundedCornerShape(16.dp)),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .hazeSource(state = previewHaze)
+                                        .background(
+                                            Brush.horizontalGradient(
+                                                listOf(
+                                                    Color(0xFF00C2FF),
+                                                    Color(0xFF3E63FF),
+                                                    Color(0xFF9C42FF),
+                                                    Color(0xFFFF4D97),
+                                                )
+                                            )
+                                        )
+                                        .padding(horizontal = 16.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text("LyricSync", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                                    Text("♪ 1:24", color = Color.White.copy(alpha = 0.92f), fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.Center)
+                                        .fillMaxWidth(0.76f)
+                                        .height(40.dp)
+                                        .clip(RoundedCornerShape(50))
+                                        .liquidGlassBlur(
+                                            hazeState = previewHaze,
+                                            blurDp = settings.glassBlurLevel,
+                                            tintColor = Color(0xFF0E172E),
+                                            baseTintAlpha = 0.28f,
+                                        )
+                                        .background(GlassPalette.DockFill)
+                                        .liquidGlassGlint(topLeftAlpha = 0.34f, bottomRightAlpha = 0.14f)
+                                        .border(0.9.dp, GlassPalette.CardRim, RoundedCornerShape(50)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = "Glass preview · ${settings.glassBlurLevel.roundToInt()} dp",
+                                        color = Color.White,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Slider(
+                                value = settings.glassBlurLevel,
+                                onValueChange = { onUpdateSettings(settings.copy(glassBlurLevel = it)) },
+                                valueRange = 0f..40f,
+                                colors = SliderDefaults.colors(
+                                    thumbColor = Color.White,
+                                    activeTrackColor = GlassPalette.AccentCyan,
+                                    inactiveTrackColor = Color.White.copy(alpha = 0.20f),
+                                ),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Text(
+                                text = "Applies live to cards, buttons, top tabs, mini-player & bottom dock (real blur on Android 12+).",
+                                color = Color.White.copy(alpha = 0.50f),
+                                fontSize = 11.5.sp,
+                                lineHeight = 15.sp,
+                            )
                         }
                     }
                 }

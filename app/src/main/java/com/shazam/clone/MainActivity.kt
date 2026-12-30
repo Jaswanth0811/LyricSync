@@ -23,6 +23,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -35,6 +36,7 @@ import com.shazam.clone.service.AutoSyncService
 import com.shazam.clone.service.PopupOverlayService
 import com.shazam.clone.ui.AppScreen
 import com.shazam.clone.ui.MainViewModel
+import com.shazam.clone.ui.components.LocalGlassBlur
 import com.shazam.clone.ui.components.LyricsSourcesDialog
 import com.shazam.clone.ui.components.UpdateDialog
 import com.shazam.clone.ui.screens.ArtistProfileScreen
@@ -159,6 +161,7 @@ class MainActivity : ComponentActivity() {
                     viewModel.navigateBack()
                 }
 
+                CompositionLocalProvider(LocalGlassBlur provides state.settings.glassBlurLevel) {
                 Crossfade(
                     targetState = state.screen,
                     animationSpec = tween(220),
@@ -345,6 +348,7 @@ class MainActivity : ComponentActivity() {
                         onOpenPermissionSettings = { viewModel.openInstallPermissionSettings() },
                         onDismiss = { viewModel.dismissUpdateDialog() },
                     )
+                }
                 }
             }
         }
