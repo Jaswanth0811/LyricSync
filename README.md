@@ -4,13 +4,13 @@ An Android music recognition app built with **Kotlin** and **Jetpack Compose** f
 
 ## Download
 
-The latest prebuilt release APK (**v1.0.1**, `versionCode 12`) is available from [GitHub Releases](https://github.com/Jaswanth0811/LyricSync/releases/latest) and in this repository root as **[`LyricSync.apk`](LyricSync.apk)**.
+The latest prebuilt release APK (**v1.0.1 (HotFix)**, `1.0.1.1`, `versionCode 13`) is available from [GitHub Releases](https://github.com/Jaswanth0811/LyricSync/releases/latest) and in this repository root as **[`LyricSync.apk`](LyricSync.apk)**.
 
 - **Package:** `com.lyric.sync`
-- **Version:** `1.0.1` (`versionCode = 12`)
+- **Version:** `1.0.1.1` (`versionCode = 13`, **v1.0.1 (HotFix)**)
 - **Min SDK:** Android 7.0 (`API 24`)
 - **Target SDK:** Android 15 (`API 35`)
-- **SHA-256:** `5ad604cea1bb1c60d6002e19ca134282e0aed6389833959a3a9bb6cd219a338f`
+- **SHA-256:** `a7306cbe75ddb11c8fa1e3c4ff94a1015fb5143950debe1277bb856356640c3a`
 
 > Enable **Install unknown apps** for your file manager/browser on Android to install `LyricSync.apk`. Once installed, future updates download and install directly inside LyricSync without opening a browser.
 
@@ -48,10 +48,10 @@ The latest prebuilt release APK (**v1.0.1**, `versionCode 12`) is available from
 
 ### Track Info & Artist Profiles
 - **INFO Tab:** Artist hero card at top (with portrait), followed by **Track Information**.
-- **Obsidian Dark Mode Artist Profile:** Full-bleed hero image, verified badge, deduplicated genre pills, **ABOUT** (Wikipedia + DuckDuckGo fallback + `Search Web` link), **TOP TRACKS** (Deezer 30s audio previews), **GALLERY** (with full-screen lightbox), and **CONNECT** (deduplicated global social & streaming links with monochrome SVG brand icons).
+- **Obsidian Dark Mode Artist Profile:** Full-bleed hero image, verified badge, deduplicated genre pills, **ABOUT** (Wikipedia + DuckDuckGo fallback + `Search Web` link), **TOP TRACKS** (Deezer 30s audio previews), and **CONNECT** (deduplicated global social & streaming links with monochrome SVG brand icons).
 - **Preloaded Photos & Profiles:** Custom Coil `ImageLoader` (`User-Agent` header fixing Wikimedia 403s, 25% memory cache, 64 MB disk cache) plus automatic background preloading of the main artist and all group member profiles while a song plays.
 - **Group-Only `MEMBERS` Flow:**
-  - Displays **MEMBERS** (with member count) strictly on `Group` / `Choir` / `Orchestra` profiles directly above **GALLERY** — never on solo `Person` profiles.
+  - Displays **MEMBERS** (with member count) strictly on `Group` / `Choir` / `Orchestra` profiles directly above **CONNECT** — never on solo `Person` profiles.
   - Tap any member avatar to open a **compact member bottom sheet** showing stage name, real name, role badge, `BORN` / `ORIGIN` grid, and short bio loaded live from MusicBrainz and Wikipedia.
   - Smooth 60/120fps swipe-up gesture (with flick velocity detection, or tap **SWIPE UP FOR PERSONAL PROFILE**) opens the member's full-screen personal profile; swipe down, tap outside, or press Back to dismiss.
 

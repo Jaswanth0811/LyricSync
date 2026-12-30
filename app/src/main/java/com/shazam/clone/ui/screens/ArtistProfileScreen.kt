@@ -149,7 +149,6 @@ fun ArtistProfileScreen(
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     var bioExpanded by remember(artistInfo.name) { mutableStateOf(false) }
-    var lightboxUrl by remember { mutableStateOf<String?>(null) }
     var selectedMember by remember(artistInfo.name) { mutableStateOf<ArtistMember?>(null) }
     var previewInfo by remember(artistInfo.name) { mutableStateOf<ArtistInfo?>(null) }
     var isLoadingPreview by remember(artistInfo.name) { mutableStateOf(false) }
@@ -639,43 +638,7 @@ fun ArtistProfileScreen(
                 }
             }
 
-            // 6. GALLERY (Horizontal scrollable strip + tap for Lightbox modal!)
-            if (artistInfo.galleryUrls.isNotEmpty()) {
-                item(key = "gallery") {
-                    Column {
-                        Box(modifier = Modifier.padding(horizontal = 20.dp)) {
-                            SectionHeading("GALLERY")
-                        }
-                        Spacer(Modifier.height(12.dp))
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 20.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            items(artistInfo.galleryUrls) { url ->
-                                Box(
-                                    modifier = Modifier
-                                        .width(132.dp)
-                                        .height(98.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .border(1.dp, Color(0x24FFFFFF), RoundedCornerShape(12.dp))
-                                        .background(Color(0x14FFFFFF))
-                                        .clickable { lightboxUrl = url },
-                                ) {
-                                    AsyncImage(
-                                        model = url,
-                                        contentDescription = "${artistInfo.name} photo",
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
-                                }
-                            }
-                        }
-                        Spacer(Modifier.height(26.dp))
-                    }
-                }
-            }
-
-            // 7. UNIFIED CONNECT SECTION (Strictly global social media & main streaming platforms — 1 logo each!)
+            // 6. UNIFIED CONNECT SECTION (Strictly global social media & main streaming platforms — 1 logo each!)
             if (socialLinks.isNotEmpty() || platformLinks.isNotEmpty()) {
                 item(key = "connect") {
                     Column(modifier = Modifier.padding(horizontal = 20.dp)) {
@@ -726,46 +689,6 @@ fun ArtistProfileScreen(
                         }
                         Spacer(Modifier.height(20.dp))
                     }
-                }
-            }
-        }
-    }
-
-    // Full-screen Dark Lightbox Modal for Gallery Photos
-    lightboxUrl?.let { imgUrl ->
-        Dialog(
-            onDismissRequest = { lightboxUrl = null },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color(0xEB050608))
-                    .clickable { lightboxUrl = null },
-                contentAlignment = Alignment.Center,
-            ) {
-                AsyncImage(
-                    model = imgUrl,
-                    contentDescription = "${artistInfo.name} photo",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp)
-                        .clip(RoundedCornerShape(16.dp)),
-                )
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .statusBarsPadding()
-                        .padding(20.dp)
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(Color(0x66000000))
-                        .border(1.dp, Color(0x33FFFFFF), CircleShape)
-                        .clickable { lightboxUrl = null },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Rounded.Close, "Close", tint = Color.White, modifier = Modifier.size(20.dp))
                 }
             }
         }

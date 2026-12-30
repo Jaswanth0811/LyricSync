@@ -199,7 +199,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         if (cached != null && cached.bio.isNotBlank()) {
-            enqueueImageUrls(listOf(cached.imageUrl, cached.heroImageUrl) + cached.galleryUrls.take(6))
+            enqueueImageUrls(listOf(cached.imageUrl, cached.heroImageUrl))
             return
         }
         val targetIndex = _uiState.value.artistProfileStack.lastIndex
@@ -435,11 +435,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             }
                             st.copy(songInfo = mergedInfo, artistProfileStack = syncedStack)
                         }
-                        // Pre-cache hero + gallery + avatar images immediately while song plays
+                        // Pre-cache hero + avatar images immediately while song plays
                         val artist = mergedInfo.artistInfo
                         enqueueImageUrls(
                             listOf(artist.imageUrl, artist.heroImageUrl) +
-                                artist.galleryUrls.take(6) +
                                 artist.members.map { it.imageUrl }
                         )
                         // Automatically preload ALL group members' full profiles in the background!
@@ -473,7 +472,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             preloadedMemberKeys.add(key)
         }
         if (pending.isEmpty()) return
-        val sem = Semaphore(2)
+        val sem = Semaphore(1)
         viewModelScope.launch {
             pending.forEach { member ->
                 launch {
@@ -489,10 +488,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             )
                         }.getOrNull() ?: return@withPermit
 
-                        // Pre-cache portrait, hero, and top gallery photos into Coil memory/disk cache
-                        enqueueImageUrls(
-                            listOf(profile.imageUrl, profile.heroImageUrl) + profile.galleryUrls.take(4)
-                        )
+                        // Pre-cache portrait and hero photos into Coil memory/disk cache
+                        enqueueImageUrls(listOf(profile.imageUrl, profile.heroImageUrl))
 
                         // Backfill missing member avatar photo (fixes disambiguated names like Jin, RM, V!)
                         val bestPhoto = profile.imageUrl.ifBlank { profile.heroImageUrl }

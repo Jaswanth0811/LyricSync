@@ -294,14 +294,16 @@ class MainActivity : ComponentActivity() {
                                     state.songInfo?.artistInfo ?: state.artistProfileStack.lastOrNull()
                                 }
                                 if (artist != null) {
-                                    ArtistProfileScreen(
-                                        artistInfo = artist,
-                                        playbackState = playback,
-                                        onBack = { viewModel.navigateBack() },
-                                        onOpenMember = { viewModel.openMemberProfile(it) },
-                                        onTogglePreview = { viewModel.togglePreview(it) },
-                                        onOpenTrack = { viewModel.openTrack(it) },
-                                    )
+                                    androidx.compose.runtime.key(artist.name, artist.mbArtistId) {
+                                        ArtistProfileScreen(
+                                            artistInfo = artist,
+                                            playbackState = playback,
+                                            onBack = { viewModel.navigateBack() },
+                                            onOpenMember = { viewModel.openMemberProfile(it) },
+                                            onTogglePreview = { viewModel.togglePreview(it) },
+                                            onOpenTrack = { viewModel.openTrack(it) },
+                                        )
+                                    }
                                 } else {
                                     LaunchedEffect(Unit) { viewModel.navigateBack() }
                                 }

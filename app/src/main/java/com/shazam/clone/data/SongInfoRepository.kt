@@ -46,7 +46,7 @@ import java.util.concurrent.ConcurrentHashMap
  */
 object SongInfoRepository {
 
-    private const val MB_USER_AGENT = "LyricSync/1.0.1 (https://github.com/Jaswanth0811/LyricSync; android)"
+    private const val MB_USER_AGENT = "LyricSync/1.0.1.1 (https://github.com/Jaswanth0811/LyricSync; android)"
     private val GLOBAL_CONNECT_LABELS = setOf(
         // Global Social & Web
         "Official Website",
@@ -467,14 +467,21 @@ object SongInfoRepository {
                             }
                         }
                         aObj?.let { a ->
-                            artistVerified = true
-                            a.optString("strMusicBrainzID").takeIf { it.isNotBlank() && it != "null" }?.let {
-                                if (discoveredMbArtistId.isBlank()) discoveredMbArtistId = it
+                            val adbMbId = a.optString("strMusicBrainzID").trim().takeIf { it.isNotBlank() && it != "null" }.orEmpty()
+                            val adbNameNorm = normalize(a.optString("strArtist"))
+                            val targetNorm = normalize(primaryArtistName)
+                            val mbMismatch = discoveredMbArtistId.isNotBlank() && adbMbId.isNotBlank() &&
+                                !adbMbId.equals(discoveredMbArtistId, ignoreCase = true)
+                            val unverifiedShortName = targetNorm.length <= 3 && adbMbId.isBlank()
+                            if (mbMismatch || unverifiedShortName || adbNameNorm != targetNorm) {
+                                return@let
                             }
+                            artistVerified = true
+                            if (adbMbId.isNotBlank() && discoveredMbArtistId.isBlank()) discoveredMbArtistId = adbMbId
                             a.optString("strLabel").takeIf { it.isNotBlank() && it != "null" }?.let {
                                 addExtraCredit("Record Label", it)
                             }
-                            a.optString("strCountry").takeIf { it.isNotBlank() && it != "null" }?.let {
+                            a.optString("strCountry").takeIf { it.isNotBlank() && it != "null" && adbMbId.isNotBlank() }?.let {
                                 if (artistOrigin.isBlank()) artistOrigin = it
                             }
                             a.optString("intFormedYear").takeIf { it.isNotBlank() && it != "0" && it != "null" }?.let {
@@ -485,17 +492,17 @@ object SongInfoRepository {
                             a.optString("strBiographyEN").takeIf { it.isNotBlank() && it != "null" }?.let {
                                 if (!artistBioFromWikiOrWeb && artistBio.isBlank()) artistBio = it.trim()
                             }
-                            val thumb = a.optString("strArtistThumb").takeIf { it.startsWith("http") }
-                            val fanart = a.optString("strArtistFanart").takeIf { it.startsWith("http") }
-                            val wideThumb = a.optString("strArtistWideThumb").takeIf { it.startsWith("http") }
-                            val banner = a.optString("strArtistBanner").takeIf { it.startsWith("http") }
-                            val fanart2 = a.optString("strArtistFanart2").takeIf { it.startsWith("http") }
-                            val fanart3 = a.optString("strArtistFanart3").takeIf { it.startsWith("http") }
-                            val fanart4 = a.optString("strArtistFanart4").takeIf { it.startsWith("http") }
-                            val clearart = a.optString("strArtistClearart").takeIf { it.startsWith("http") }
+                            val thumb = a.optString("strArtistThumb").takeIf { isValidArtistPhotoUrl(it) }
+                            val fanart = a.optString("strArtistFanart").takeIf { isValidArtistPhotoUrl(it) }
+                            val wideThumb = a.optString("strArtistWideThumb").takeIf { isValidArtistPhotoUrl(it) }
+                            val banner = a.optString("strArtistBanner").takeIf { isValidArtistPhotoUrl(it) }
+                            val fanart2 = a.optString("strArtistFanart2").takeIf { isValidArtistPhotoUrl(it) }
+                            val fanart3 = a.optString("strArtistFanart3").takeIf { isValidArtistPhotoUrl(it) }
+                            val fanart4 = a.optString("strArtistFanart4").takeIf { isValidArtistPhotoUrl(it) }
+                            val clearart = a.optString("strArtistClearart").takeIf { isValidArtistPhotoUrl(it) }
                             if (thumb != null && artistImage.isBlank()) artistImage = thumb
                             val preferredHero = fanart ?: wideThumb ?: thumb ?: fanart2
-                            if (preferredHero != null) artistHeroImage = preferredHero
+                            if (preferredHero != null && artistHeroImage.isBlank()) artistHeroImage = preferredHero
                             listOfNotNull(fanart, fanart2, fanart3, fanart4, wideThumb, banner, thumb, clearart)
                                 .forEach { addGalleryUrl(it) }
                             normalizeWebsiteUrl(a.optString("strWebsite"))?.let { addLink("Official Website", it, isSocial = true) }
@@ -1342,13 +1349,15 @@ object SongInfoRepository {
         mbMutex.withLock {
             val now = System.currentTimeMillis()
             val elapsed = now - lastMbRequestMs
-            if (elapsed < 1100L) delay(1100L - elapsed)
+            if (elapsed < 1200L) delay(1200L - elapsed)
             lastMbRequestMs = System.currentTimeMillis()
         }
         val headers = mapOf("User-Agent" to MB_USER_AGENT, "Accept" to "application/json")
         var res = NetworkClient.getString(url, headers = headers)
-        if (res.code == 503) {
-            delay(1400L)
+        var attempt = 0
+        while (res.code == 503 && attempt < 2) {
+            attempt++
+            delay(1500L * attempt)
             res = NetworkClient.getString(url, headers = headers)
         }
         if (!res.success || res.body.isBlank()) return null
@@ -1725,10 +1734,42 @@ object SongInfoRepository {
         return artistProfileCache.entries.firstOrNull { it.key.startsWith(prefix) }?.value
     }
 
+    private fun isValidArtistPhotoUrl(raw: String?): Boolean {
+        val u = raw?.trim().orEmpty()
+        if (!u.startsWith("http://") && !u.startsWith("https://")) return false
+        val low = u.lowercase()
+        return !low.contains(".svg") &&
+            !low.contains("placeholder") &&
+            !low.contains("no_image") &&
+            !low.contains("default_avatar") &&
+            !low.contains("d41d8cd98f00b204e9800998ecf8427e") &&
+            !low.contains("/artist//") &&
+            !low.contains("blank.png") &&
+            !low.contains("blank.jpg")
+    }
+
+    private fun isMatchingWikiTitle(wikiTitle: String, memberName: String, realName: String = ""): Boolean {
+        val baseTitle = wikiTitle.substringBefore("(").trim()
+        val nt = normalize(baseTitle)
+        val nm = normalize(memberName)
+        if (nt.isBlank() || nm.isBlank()) return false
+        if (nt == nm) return true
+        val nr = normalize(realName)
+        if (nr.isNotBlank() && nt == nr) return true
+        return false
+    }
+
+    private fun mentionsNameWordBoundary(text: String, name: String): Boolean {
+        val trimmed = name.trim()
+        if (trimmed.isBlank()) return false
+        val pattern = Regex("""(?i)(?<![A-Za-z0-9])${Regex.escape(trimmed)}(?![A-Za-z0-9])""")
+        return pattern.containsMatchIn(text)
+    }
+
     /**
-     * Loads a full ArtistInfo profile for any tapped group member (e.g. BTS -> Jungkook)
-     * using MusicBrainz, Wikipedia (with group-aware search fallback), DuckDuckGo Web Search fallback,
-     * TheAudioDB gallery, and Deezer top tracks.
+     * Loads a verified ArtistInfo profile for any tapped group member (e.g. BTS -> Jin / V / Jungkook).
+     * Strictly verifies identity across MusicBrainz, Wikidata, Wikipedia, TheAudioDB, and Deezer so
+     * short names (like "V", "Jin", "RM") never receive another artist's bio, photo, or origin.
      */
     suspend fun fetchArtistProfile(
         memberName: String,
@@ -1747,11 +1788,7 @@ object SongInfoRepository {
         val stateLock = Mutex()
         val linksByLabel = linkedMapOf<String, ArtistProfileLink>()
         val genresMap = linkedMapOf<String, String>()
-        val galleryUrls = linkedSetOf<String>().apply {
-            if (initialImageUrl.startsWith("http") && !initialImageUrl.contains(".svg", ignoreCase = true)) {
-                add(initialImageUrl)
-            }
-        }
+        val cleanInitialImg = initialImageUrl.takeIf { isValidArtistPhotoUrl(it) }.orEmpty()
         var type = "Person"
         var memberRole = initialRole.takeIf {
             it.isNotBlank() && !it.equals("original", ignoreCase = true) && !it.equals("founder", ignoreCase = true)
@@ -1762,12 +1799,14 @@ object SongInfoRepository {
         var activeSince = ""
         var bio = ""
         var bioFromWikiOrWeb = false
-        var imageUrl = initialImageUrl.takeUnless { it.contains(".svg", ignoreCase = true) }.orEmpty()
-        var heroImageUrl = initialImageUrl.takeUnless { it.contains(".svg", ignoreCase = true) }.orEmpty()
+        var imageUrl = cleanInitialImg
+        var heroImageUrl = cleanInitialImg
+        var imageFromVerifiedWiki = false
         var topTracks: List<TrackItem> = emptyList()
         var verified = knownMbArtistId.isNotBlank()
-        var wikiTitle = ""
         var mbId = knownMbArtistId
+        var exactMbWikiTitle = ""
+        var mbWikidataId = ""
 
         fun addGenre(raw: String?) {
             val clean = raw?.trim()?.takeIf { it.isNotBlank() && it != "null" } ?: return
@@ -1805,7 +1844,7 @@ object SongInfoRepository {
                 bio = bio,
                 imageUrl = imageUrl,
                 heroImageUrl = heroImageUrl.ifBlank { imageUrl },
-                galleryUrls = galleryUrls.toList().take(12),
+                galleryUrls = emptyList(),
                 mbArtistId = mbId,
                 topTracks = topTracks,
                 members = emptyList(),
@@ -1816,125 +1855,12 @@ object SongInfoRepository {
 
         onProgress?.invoke(snapshot())
 
-        coroutineScope {
-            val wikiJob = async {
-                runCatching {
-                    val musicKeywords = listOf("singer", "musician", "band", "composer", "rapper", "songwriter", "producer", "dj", "vocalist", "artist", "idol")
-                    fun fetchSummary(title: String): JSONObject? {
-                        val res = NetworkClient.getString("https://en.wikipedia.org/api/rest_v1/page/summary/${enc(title.replace(' ', '_'))}")
-                        if (!res.success || res.body.isBlank()) return null
-                        val obj = runCatching { JSONObject(res.body) }.getOrNull() ?: return null
-                        if (obj.optString("type").equals("disambiguation", ignoreCase = true)) return null
-                        return obj.takeIf { it.optString("extract").isNotBlank() }
-                    }
-                    var w = fetchSummary(memberName)
-                    var resolved = memberName
-                    val normGroup = normalize(groupName)
-                    val initialBlob = if (w != null) "${w.optString("description")} ${w.optString("extract")}".lowercase() else ""
-                    val matchesGroupOrMusic = w != null && (
-                        musicKeywords.any { initialBlob.contains(it) } &&
-                            (normGroup.isBlank() || initialBlob.contains(groupName.lowercase()) || memberName.length >= 5)
-                        )
-                    if (!matchesGroupOrMusic) {
-                        w = null
-                        val searchTerms = if (groupName.isNotBlank()) {
-                            "$memberName $groupName singer musician"
-                        } else {
-                            "$memberName singer musician rapper"
-                        }
-                        val sr = NetworkClient.getString(
-                            "https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${enc(searchTerms)}&format=json&srlimit=6"
-                        )
-                        val hits = if (sr.success && sr.body.isNotBlank()) {
-                            runCatching { JSONObject(sr.body) }.getOrNull()?.optJSONObject("query")?.optJSONArray("search")
-                        } else null
-                        if (hits != null) {
-                            for (i in 0 until hits.length()) {
-                                val h = hits.optJSONObject(i) ?: continue
-                                val ht = h.optString("title")
-                                val snip = h.optString("snippet").lowercase()
-                                val groupHit = groupName.isBlank() || snip.contains(groupName.lowercase()) || ht.lowercase().contains(groupName.lowercase())
-                                if (groupHit && musicKeywords.any { snip.contains(it) }) {
-                                    val cand = fetchSummary(ht)
-                                    if (cand != null) {
-                                        w = cand
-                                        resolved = ht
-                                        break
-                                    }
-                                }
-                            }
-                            if (w == null) {
-                                for (i in 0 until hits.length()) {
-                                    val h = hits.optJSONObject(i) ?: continue
-                                    val ht = h.optString("title")
-                                    val snip = h.optString("snippet").lowercase()
-                                    if (musicKeywords.any { snip.contains(it) }) {
-                                        val cand = fetchSummary(ht)
-                                        if (cand != null) {
-                                            w = cand
-                                            resolved = ht
-                                            break
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    if (w != null) {
-                        val extract = w.optString("extract").trim()
-                        val thumb = w.optJSONObject("thumbnail")?.optString("source")
-                            ?.takeUnless { it.contains(".svg", ignoreCase = true) }.orEmpty()
-                        val orig = w.optJSONObject("originalimage")?.optString("source")
-                            ?.takeUnless { it.contains(".svg", ignoreCase = true) }.orEmpty()
-                        val pageUrl = w.optJSONObject("content_urls")?.optJSONObject("desktop")?.optString("page").orEmpty()
-                        // Best-effort real name extraction from opening clause: "Kim Nam-joon, known professionally as RM..."
-                        val extractedReal = Regex("""^([A-Z][\p{L}' .-]{2,42}?)(?:,\s*(?:known|better known|also known|professionally|mononymously)|\s+is\s+a)""")
-                            .find(extract)
-                            ?.groupValues
-                            ?.getOrNull(1)
-                            ?.trim()
-                            ?.takeIf { !it.equals(memberName, ignoreCase = true) && it.contains(" ") }
-                            .orEmpty()
-                        stateLock.withLock {
-                            verified = true
-                            wikiTitle = resolved
-                            bio = extract
-                            bioFromWikiOrWeb = true
-                            if (realName.isBlank() && extractedReal.isNotBlank()) realName = extractedReal
-                            val bestImg = orig.ifBlank { thumb }
-                            if (bestImg.isNotBlank()) {
-                                if (imageUrl.isBlank()) imageUrl = thumb.ifBlank { orig }
-                                heroImageUrl = bestImg
-                                galleryUrls.add(bestImg)
-                            }
-                            if (pageUrl.isNotBlank()) addLink("Wikipedia", pageUrl, isSocial = false)
-                            onProgress?.invoke(snapshot())
-                        }
-                    } else {
-                        val ddgQ = if (groupName.isNotBlank()) "$memberName $groupName" else "$memberName singer musician"
-                        val ddgRes = NetworkClient.getString(
-                            "https://api.duckduckgo.com/?q=${enc(ddgQ)}&format=json&no_html=1&skip_disambig=1"
-                        )
-                        val ddg = if (ddgRes.success && ddgRes.body.isNotBlank()) runCatching { JSONObject(ddgRes.body) }.getOrNull() else null
-                        val absText = ddg?.optString("AbstractText")?.trim().orEmpty()
-                        if (absText.length >= 40) {
-                            stateLock.withLock {
-                                if (!bioFromWikiOrWeb) {
-                                    bio = absText
-                                    bioFromWikiOrWeb = true
-                                }
-                                onProgress?.invoke(snapshot())
-                            }
-                        }
-                    }
-                }
-            }
-
-            val mbJob = async {
-                runCatching {
-                    val aid = mbId.ifBlank { findMbArtistId(memberName).orEmpty() }
-                    if (aid.isBlank()) return@runCatching
-                    val art = mbGetJson("https://musicbrainz.org/ws/2/artist/$aid?inc=url-rels+genres+tags+aliases&fmt=json") ?: return@runCatching
+        // STEP 1: Fetch authoritative MusicBrainz identity, origin, birth date, aliases & Wikipedia/Wikidata links FIRST
+        runCatching {
+            val aid = mbId.ifBlank { findMbArtistId(memberName).orEmpty() }
+            if (aid.isNotBlank()) {
+                val art = mbGetJson("https://musicbrainz.org/ws/2/artist/$aid?inc=url-rels+genres+tags+aliases&fmt=json")
+                if (art != null) {
                     stateLock.withLock {
                         mbId = aid
                         verified = true
@@ -1953,12 +1879,11 @@ object SongInfoRepository {
                                 }
                             }
                         }
-                        if (origin.isBlank()) {
-                            val aName = art.optJSONObject("area")?.optString("name").orEmpty()
-                            val bName = art.optJSONObject("begin-area")?.optString("name").orEmpty()
-                            origin = listOf(bName, aName).filter { it.isNotBlank() }.distinct().joinToString(", ")
-                                .ifBlank { art.optString("country") }
-                        }
+                        val aName = art.optJSONObject("area")?.optString("name").orEmpty()
+                        val bName = art.optJSONObject("begin-area")?.optString("name").orEmpty()
+                        val mbOrigin = listOf(bName, aName).filter { it.isNotBlank() }.distinct().joinToString(", ")
+                            .ifBlank { art.optString("country") }
+                        if (mbOrigin.isNotBlank()) origin = mbOrigin
                         art.optJSONObject("life-span")?.let { ls ->
                             val rawBegin = ls.optString("begin").trim()
                             if (rawBegin.isNotBlank()) {
@@ -1976,20 +1901,210 @@ object SongInfoRepository {
                             for (i in 0 until rels.length()) {
                                 val r = rels.optJSONObject(i) ?: continue
                                 if (r.optString("target-type") != "url") continue
+                                val rType = r.optString("type")
                                 val url = r.optJSONObject("url")?.optString("resource").orEmpty()
-                                if (url.isNotBlank()) classifyUrlLink(r.optString("type"), url)?.let { (lbl, isSoc) -> addLink(lbl, url, isSocial = isSoc) }
+                                if (url.isBlank()) continue
+                                if (rType.equals("wikipedia", ignoreCase = true) && url.contains("en.wikipedia.org/wiki/")) {
+                                    exactMbWikiTitle = java.net.URLDecoder.decode(
+                                        url.substringAfter("en.wikipedia.org/wiki/").substringBefore("#"),
+                                        "UTF-8"
+                                    ).replace('_', ' ')
+                                } else if (rType.equals("wikidata", ignoreCase = true) && url.contains("wikidata.org/wiki/")) {
+                                    mbWikidataId = url.substringAfter("wikidata.org/wiki/").substringBefore("/").substringBefore("?").trim()
+                                }
+                                classifyUrlLink(rType, url)?.let { (lbl, isSoc) -> addLink(lbl, url, isSocial = isSoc) }
                             }
                         }
                         onProgress?.invoke(snapshot())
                     }
                 }
             }
+        }
 
+        // Resolve exact English Wikipedia title from MusicBrainz's Wikidata link if Wikipedia wasn't directly linked
+        if (exactMbWikiTitle.isBlank() && mbWikidataId.isNotBlank()) {
+            runCatching {
+                val wdRes = NetworkClient.getString(
+                    "https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${enc(mbWikidataId)}&props=sitelinks&format=json"
+                )
+                if (wdRes.success && wdRes.body.isNotBlank()) {
+                    val enTitle = JSONObject(wdRes.body)
+                        .optJSONObject("entities")
+                        ?.optJSONObject(mbWikidataId)
+                        ?.optJSONObject("sitelinks")
+                        ?.optJSONObject("enwiki")
+                        ?.optString("title")
+                        .orEmpty()
+                    if (enTitle.isNotBlank()) exactMbWikiTitle = enTitle
+                }
+            }
+        }
+
+        // STEP 2: Fetch verified Wikipedia bio + portrait, strictly verified TheAudioDB & Deezer in parallel
+        coroutineScope {
+            val wikiJob = async {
+                runCatching {
+                    val musicKeywords = listOf("singer", "musician", "band", "composer", "rapper", "songwriter", "producer", "dj", "vocalist", "artist", "idol")
+                    fun fetchSummary(title: String): JSONObject? {
+                        val res = NetworkClient.getString("https://en.wikipedia.org/api/rest_v1/page/summary/${enc(title.replace(' ', '_'))}")
+                        if (!res.success || res.body.isBlank()) return null
+                        val obj = runCatching { JSONObject(res.body) }.getOrNull() ?: return null
+                        if (obj.optString("type").equals("disambiguation", ignoreCase = true)) return null
+                        return obj.takeIf { it.optString("extract").isNotBlank() }
+                    }
+
+                    var w: JSONObject? = null
+                    // 2a. Authoritative title directly from MusicBrainz / Wikidata
+                    if (exactMbWikiTitle.isNotBlank()) {
+                        w = fetchSummary(exactMbWikiTitle)
+                    }
+                    // 2b. Exact direct page match (only if title & content genuinely match this artist!)
+                    if (w == null) {
+                        val direct = fetchSummary(memberName)
+                        if (direct != null) {
+                            val title = direct.optString("title")
+                            val blob = "${direct.optString("description")} ${direct.optString("extract")}".lowercase()
+                            val groupOk = groupName.isBlank() || blob.contains(groupName.lowercase())
+                            if (isMatchingWikiTitle(title, memberName, realName) &&
+                                musicKeywords.any { blob.contains(it) } &&
+                                groupOk
+                            ) {
+                                w = direct
+                            }
+                        }
+                    }
+                    // 2c. Exact intitle Wikipedia search (e.g. intitle:"Jin" BTS singer -> "Jin (singer)")
+                    if (w == null) {
+                        val searchQuery = if (groupName.isNotBlank()) {
+                            "intitle:\"$memberName\" $groupName singer"
+                        } else {
+                            "intitle:\"$memberName\" singer musician rapper"
+                        }
+                        val sr = NetworkClient.getString(
+                            "https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${enc(searchQuery)}&format=json&srlimit=6"
+                        )
+                        val hits = if (sr.success && sr.body.isNotBlank()) {
+                            runCatching { JSONObject(sr.body) }.getOrNull()?.optJSONObject("query")?.optJSONArray("search")
+                        } else null
+                        if (hits != null) {
+                            for (i in 0 until hits.length()) {
+                                val h = hits.optJSONObject(i) ?: continue
+                                val ht = h.optString("title")
+                                val snip = h.optString("snippet").lowercase()
+                                if (!isMatchingWikiTitle(ht, memberName, realName)) continue
+                                if (!musicKeywords.any { snip.contains(it) } &&
+                                    (groupName.isBlank() || !snip.contains(groupName.lowercase()))
+                                ) continue
+                                val cand = fetchSummary(ht) ?: continue
+                                val candBlob = "${cand.optString("description")} ${cand.optString("extract")}".lowercase()
+                                val groupHit = groupName.isBlank() || candBlob.contains(groupName.lowercase())
+                                if (groupHit && musicKeywords.any { candBlob.contains(it) }) {
+                                    w = cand
+                                    break
+                                }
+                            }
+                        }
+                    }
+                    // 2d. Broader fallback search STILL strictly enforcing matching base title!
+                    if (w == null && groupName.isNotBlank()) {
+                        val sr = NetworkClient.getString(
+                            "https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${enc("$memberName $groupName")}&format=json&srlimit=8"
+                        )
+                        val hits = if (sr.success && sr.body.isNotBlank()) {
+                            runCatching { JSONObject(sr.body) }.getOrNull()?.optJSONObject("query")?.optJSONArray("search")
+                        } else null
+                        if (hits != null) {
+                            for (i in 0 until hits.length()) {
+                                val h = hits.optJSONObject(i) ?: continue
+                                val ht = h.optString("title")
+                                if (!isMatchingWikiTitle(ht, memberName, realName)) continue
+                                val cand = fetchSummary(ht) ?: continue
+                                val candBlob = "${cand.optString("description")} ${cand.optString("extract")}".lowercase()
+                                if (candBlob.contains(groupName.lowercase()) && musicKeywords.any { candBlob.contains(it) }) {
+                                    w = cand
+                                    break
+                                }
+                            }
+                        }
+                    }
+
+                    if (w != null) {
+                        val extract = w.optString("extract").trim()
+                        val thumb = w.optJSONObject("thumbnail")?.optString("source")
+                            ?.takeIf { isValidArtistPhotoUrl(it) }.orEmpty()
+                        val orig = w.optJSONObject("originalimage")?.optString("source")
+                            ?.takeIf { isValidArtistPhotoUrl(it) }.orEmpty()
+                        val pageUrl = w.optJSONObject("content_urls")?.optJSONObject("desktop")?.optString("page").orEmpty()
+                        val extractedReal = Regex("""^([A-Z][\p{L}' .-]{2,42}?)(?:,\s*(?:known|better known|also known|professionally|mononymously)|\s+is\s+a)""")
+                            .find(extract)
+                            ?.groupValues
+                            ?.getOrNull(1)
+                            ?.trim()
+                            ?.takeIf { !it.equals(memberName, ignoreCase = true) && it.contains(" ") }
+                            .orEmpty()
+                        stateLock.withLock {
+                            verified = true
+                            bio = extract
+                            bioFromWikiOrWeb = true
+                            if (realName.isBlank() && extractedReal.isNotBlank()) realName = extractedReal
+                            val bestImg = orig.ifBlank { thumb }
+                            if (bestImg.isNotBlank()) {
+                                imageUrl = thumb.ifBlank { orig }
+                                heroImageUrl = bestImg
+                                imageFromVerifiedWiki = true
+                            }
+                            if (pageUrl.isNotBlank()) addLink("Wikipedia", pageUrl, isSocial = false)
+                            onProgress?.invoke(snapshot())
+                        }
+                    } else {
+                        val ddgQ = if (groupName.isNotBlank()) "$memberName $groupName" else "$memberName singer musician"
+                        val ddgRes = NetworkClient.getString(
+                            "https://api.duckduckgo.com/?q=${enc(ddgQ)}&format=json&no_html=1&skip_disambig=1"
+                        )
+                        val ddg = if (ddgRes.success && ddgRes.body.isNotBlank()) runCatching { JSONObject(ddgRes.body) }.getOrNull() else null
+                        val absText = ddg?.optString("AbstractText")?.trim().orEmpty()
+                        val heading = ddg?.optString("Heading")?.trim().orEmpty()
+                        val nameMatches = mentionsNameWordBoundary(absText, memberName) ||
+                            (heading.isNotBlank() && isMatchingWikiTitle(heading, memberName, realName))
+                        val groupMatches = groupName.isBlank() || absText.contains(groupName, ignoreCase = true)
+                        if (absText.length >= 40 && nameMatches && groupMatches) {
+                            stateLock.withLock {
+                                if (!bioFromWikiOrWeb) {
+                                    bio = absText
+                                    bioFromWikiOrWeb = true
+                                }
+                                onProgress?.invoke(snapshot())
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Strictly validate TheAudioDB: reject mismatched or unverified short-name artists (e.g. UK band "V" -> London!)
             val audioDbJob = async {
                 runCatching {
                     val res = NetworkClient.getString("https://www.theaudiodb.com/api/v1/json/123/search.php?s=${enc(memberName)}")
                     if (!res.success || res.body.isBlank()) return@runCatching
-                    val a = JSONObject(res.body).optJSONArray("artists")?.optJSONObject(0) ?: return@runCatching
+                    val artistsArr = JSONObject(res.body).optJSONArray("artists") ?: return@runCatching
+                    var matchedObj: JSONObject? = null
+                    val targetNorm = normalize(memberName)
+                    for (i in 0 until artistsArr.length()) {
+                        val cand = artistsArr.optJSONObject(i) ?: continue
+                        val adbMbId = cand.optString("strMusicBrainzID").trim().takeIf { it.isNotBlank() && it != "null" }.orEmpty()
+                        val adbName = normalize(cand.optString("strArtist"))
+                        val adbBio = cand.optString("strBiographyEN").orEmpty()
+                        val mbExact = mbId.isNotBlank() && adbMbId.equals(mbId, ignoreCase = true)
+                        val bioConfirmsGroup = groupName.isNotBlank() && adbBio.contains(groupName, ignoreCase = true)
+                        if (mbExact) {
+                            matchedObj = cand
+                            break
+                        }
+                        if (adbMbId.isBlank() && adbName == targetNorm && (bioConfirmsGroup || (groupName.isBlank() && targetNorm.length >= 5))) {
+                            matchedObj = cand
+                            break
+                        }
+                    }
+                    val a = matchedObj ?: return@runCatching
                     stateLock.withLock {
                         verified = true
                         addGenre(a.optString("strGenre"))
@@ -1998,13 +2113,13 @@ object SongInfoRepository {
                         if (!bioFromWikiOrWeb && bio.isBlank()) {
                             a.optString("strBiographyEN").takeIf { it.isNotBlank() && it != "null" }?.let { bio = it.trim() }
                         }
-                        val thumb = a.optString("strArtistThumb").takeIf { it.startsWith("http") }
-                        val fanart = a.optString("strArtistFanart").takeIf { it.startsWith("http") }
-                        val fanart2 = a.optString("strArtistFanart2").takeIf { it.startsWith("http") }
-                        val wide = a.optString("strArtistWideThumb").takeIf { it.startsWith("http") }
-                        listOfNotNull(fanart, wide, fanart2, thumb).forEach { galleryUrls.add(it) }
-                        if (heroImageUrl.isBlank()) (fanart ?: wide ?: thumb)?.let { heroImageUrl = it }
-                        if (imageUrl.isBlank()) thumb?.let { imageUrl = it }
+                        val thumb = a.optString("strArtistThumb").takeIf { isValidArtistPhotoUrl(it) }
+                        val fanart = a.optString("strArtistFanart").takeIf { isValidArtistPhotoUrl(it) }
+                        val wide = a.optString("strArtistWideThumb").takeIf { isValidArtistPhotoUrl(it) }
+                        if (!imageFromVerifiedWiki) {
+                            if (heroImageUrl.isBlank()) (fanart ?: wide ?: thumb)?.let { heroImageUrl = it }
+                            if (imageUrl.isBlank()) thumb?.let { imageUrl = it }
+                        }
                         normalizeWebsiteUrl(a.optString("strWebsite"))?.let { addLink("Official Website", it, isSocial = true) }
                         normalizeSocialUrl(a.optString("strFacebook"), "https://www.facebook.com/")?.let { addLink("Facebook", it, isSocial = true) }
                         normalizeSocialUrl(a.optString("strTwitter"), "https://x.com/")?.let { addLink("X (Twitter)", it, isSocial = true) }
@@ -2013,14 +2128,29 @@ object SongInfoRepository {
                 }
             }
 
+            // Strictly match Deezer artist by normalized name + highest fan count (never blindly grab data[0]!)
             val deezerJob = async {
                 runCatching {
-                    val sRes = NetworkClient.getString("https://api.deezer.com/search/artist?q=${enc(memberName)}&limit=3")
+                    val sRes = NetworkClient.getString("https://api.deezer.com/search/artist?q=${enc(memberName)}&limit=8")
                     if (!sRes.success || sRes.body.isBlank()) return@runCatching
-                    val first = JSONObject(sRes.body).optJSONArray("data")?.optJSONObject(0) ?: return@runCatching
+                    val dataArr = JSONObject(sRes.body).optJSONArray("data") ?: return@runCatching
+                    val targetNorm = normalize(memberName)
+                    var bestObj: JSONObject? = null
+                    var bestFans = -1L
+                    for (i in 0 until dataArr.length()) {
+                        val cand = dataArr.optJSONObject(i) ?: continue
+                        if (normalize(cand.optString("name")) != targetNorm) continue
+                        val fans = cand.optLong("nb_fan", 0L)
+                        if (fans > bestFans) {
+                            bestFans = fans
+                            bestObj = cand
+                        }
+                    }
+                    val first = bestObj ?: return@runCatching
                     val id = first.optLong("id", 0L)
                     if (id <= 0L) return@runCatching
                     val pic = first.optString("picture_xl").ifBlank { first.optString("picture_big") }
+                        .takeIf { isValidArtistPhotoUrl(it) }.orEmpty()
                     val link = first.optString("link")
                     val tracks = mutableListOf<TrackItem>()
                     val tRes = NetworkClient.getString("https://api.deezer.com/artist/$id/top?limit=5")
@@ -2047,27 +2177,26 @@ object SongInfoRepository {
                         }
                     }
                     stateLock.withLock {
-                        verified = true
-                        if (pic.startsWith("http")) {
-                            galleryUrls.add(pic)
+                        if (pic.isNotBlank() && !imageFromVerifiedWiki) {
                             if (imageUrl.isBlank()) imageUrl = pic
                             if (heroImageUrl.isBlank()) heroImageUrl = pic
                         }
                         if (link.startsWith("http")) addLink("Deezer", link, isSocial = false)
-                        if (tracks.isNotEmpty()) topTracks = tracks
+                        if (tracks.isNotEmpty() && memberName.length > 2) topTracks = tracks
                         onProgress?.invoke(snapshot())
                     }
                 }
             }
 
             wikiJob.await()
-            mbJob.await()
             audioDbJob.await()
             deezerJob.await()
         }
 
         val finalProfile = snapshot()
-        artistProfileCache[cacheKey] = finalProfile
+        if (finalProfile.bio.isNotBlank() || finalProfile.mbArtistId.isNotBlank() || finalProfile.imageUrl.isNotBlank()) {
+            artistProfileCache[cacheKey] = finalProfile
+        }
         onProgress?.invoke(finalProfile)
         finalProfile
     }
