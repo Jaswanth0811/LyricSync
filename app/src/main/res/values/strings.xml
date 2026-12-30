@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">LyricSync</string>
+    <string name="tile_label">LyricSync</string>
+</resources>

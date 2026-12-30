@@ -1,0 +1,22 @@
+# Gradle & Android build outputs
+.gradle/
+.kotlin/
+build/
+app/build/
+local.properties
+*.iml
+.idea/
+.DS_Store
+
+# Signing keys / local secrets
+*.jks
+*.keystore
+
+# Logs & temp files
+*.log
+captures/
+.cxx/
+
+# Keep only LyricSync.apk (v1.9.0) tracked; ignore versioned local build copies
+LyricSync-v*.apk
+ShazamClone-*.apk

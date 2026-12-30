@@ -1,0 +1,3 @@
+-keep class io.github.hitenpatel.songprint.** { *; }
+-dontwarn okhttp3.**
+-dontwarn okio.**
