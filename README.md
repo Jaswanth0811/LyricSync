@@ -42,6 +42,7 @@
 #### Music Recognition
 - **On-device audio fingerprinting** — powered by [Songprint](https://github.com/hitenpatel/songprint) (free, no API key required).
 - **Optional AudD API** — connect your own token in Settings as an alternate engine.
+- **API key verification** — built-in **Verify** buttons in Settings test BetterLyrics, AudD, Discogs, Last.fm, and Musixmatch keys live (plus **Verify all** for song info tokens).
 - **Long Sync** — continuously listens on the home screen until a song matches.
 - **Auto Sync** — tap and hold the LyricSync button (or toggle in Settings) for continuous background recognition with match notifications.
 - **Live Re-sync** — floating **Re-sync** pill re-listens to the playing track and snaps lyrics back to the exact live timestamp.
@@ -89,9 +90,9 @@ Grab the latest APK from the [Releases](https://github.com/Jaswanth0811/LyricSyn
 | Property | Value |
 | --- | --- |
 | **Package** | `com.lyric.sync` |
-| **Latest Version** | `1.0.1` (`versionCode = 15`) |
+| **Latest Version** | `1.0.0` (`versionCode = 16`) |
 | **Compatibility** | Android 7.0 (`API 24`) – Android 15 (`API 35`) |
-| **SHA-256** | `220e2688afcba82248fc15c2c17ced8d71f1994dbaaf1b5ae011793f8818ad3a` |
+| **SHA-256** | `17eaa1ca2e1420f7faf2e6523666004267661e039676455ea1934c9467bb4d16` |
 
 Sideloading requires enabling **Install unknown apps** for whichever app you download it with. Once installed, future updates download and install directly inside LyricSync.
 
