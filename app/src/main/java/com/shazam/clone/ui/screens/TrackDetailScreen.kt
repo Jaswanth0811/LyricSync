@@ -53,6 +53,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -74,6 +76,7 @@ import com.shazam.clone.ui.components.SongInfoView
 import com.shazam.clone.ui.components.SyncedLyricsView
 import com.shazam.clone.ui.components.liquidGlassBlur
 import com.shazam.clone.ui.components.liquidGlassGlint
+import com.shazam.clone.ui.theme.LocalMonoPalette
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 
@@ -146,33 +149,36 @@ fun TrackDetailScreen(
     }
     val effectiveClockRunning = isThisTrackPlaying || isLiveClockRunning
 
+    val mono = LocalMonoPalette.current
     val bgHazeState = remember { HazeState() }
-    Box(modifier = modifier.fillMaxSize().background(Color(0xFF1A2C34))) {
+    val grayscaleFilter = remember {
+        ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
+    }
+    Box(modifier = modifier.fillMaxSize().background(mono.bg)) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .hazeSource(state = bgHazeState),
         ) {
-            // Luminous full-bleed blurred album artwork backdrop (airy & bright!)
             AsyncImage(
                 model = track.highResArtworkUrl,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
+                colorFilter = grayscaleFilter,
                 modifier = Modifier
                     .fillMaxSize()
                     .blur(62.dp),
             )
-            // Gentle translucent scrim so the album's natural colors shine right through the Liquid Glass
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            colors = listOf(
-                                Color(0x360E1E26),
-                                Color(0x460D1A20),
-                                Color(0x78060B0E),
-                            )
+                            colors = if (mono.isDark) {
+                                listOf(Color(0x99000000), Color(0xBD000000), Color(0xEB000000))
+                            } else {
+                                listOf(Color(0xC2FFFFFF), Color(0xD8FFFFFF), Color(0xF2FFFFFF))
+                            }
                         )
                     ),
             )
@@ -191,7 +197,6 @@ fun TrackDetailScreen(
                 exit = fadeOut(tween(190)) + shrinkVertically(tween(190)),
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    // Top circular Liquid Glass buttons
                     Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -211,7 +216,7 @@ fun TrackDetailScreen(
                         contentDescription = "Save",
                         onClick = onToggleSave,
                         size = 46.dp,
-                        tint = if (isSaved) GlassPalette.BookmarkCyan else Color.White,
+                        tint = mono.fg,
                     )
                     GlassCircleButton(
                         icon = Icons.Rounded.Share,
@@ -222,15 +227,11 @@ fun TrackDetailScreen(
                 }
             }
 
-            // Frosted Liquid Glass Hero Track Card
             GlassCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 18.dp, vertical = 6.dp),
                 shape = RoundedCornerShape(28.dp),
-                fill = Brush.verticalGradient(
-                    listOf(Color(0x42FFFFFF), Color(0x28FFFFFF), Color(0x1CFFFFFF))
-                ),
             ) {
                 Row(
                     modifier = Modifier
@@ -245,14 +246,14 @@ fun TrackDetailScreen(
                         modifier = Modifier
                             .size(80.dp)
                             .clip(RoundedCornerShape(18.dp))
-                            .border(0.9.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
-                            .background(Color.White.copy(alpha = 0.14f)),
+                            .border(0.9.dp, mono.fg.copy(alpha = 0.25f), RoundedCornerShape(18.dp))
+                            .background(mono.fg.copy(alpha = 0.08f)),
                     )
                     Spacer(Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = track.title,
-                            color = Color.White,
+                            color = mono.fg,
                             fontSize = 21.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 2,
@@ -262,7 +263,7 @@ fun TrackDetailScreen(
                         Spacer(Modifier.height(3.dp))
                         Text(
                             text = track.artist,
-                            color = Color.White.copy(alpha = 0.88f),
+                            color = mono.fgSecondary,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Medium,
                             maxLines = 1,
@@ -274,7 +275,7 @@ fun TrackDetailScreen(
                                 text = listOf(track.album, track.releaseDate.take(4))
                                     .filter { it.isNotBlank() }
                                     .joinToString(" · "),
-                                color = Color.White.copy(alpha = 0.65f),
+                                color = mono.fgMuted,
                                 fontSize = 12.5.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -283,25 +284,24 @@ fun TrackDetailScreen(
                     }
                     if (track.previewUrl.isNotBlank()) {
                         Spacer(Modifier.width(12.dp))
-                        // Convex pearl-white Play button matching Screenshots 1–3
                         Box(
                             modifier = Modifier
                                 .size(54.dp)
                                 .shadow(10.dp, CircleShape, ambientColor = Color(0x40000000))
                                 .clip(CircleShape)
-                                .background(GlassPalette.WhitePillFill)
-                                .liquidGlassGlint(topLeftAlpha = 0.72f, bottomRightAlpha = 0.2f, glintOffsetX = 0.3f)
-                                .border(1.2.dp, Color.White.copy(alpha = 0.9f), CircleShape)
+                                .background(mono.accentBg)
+                                .liquidGlassGlint(topLeftAlpha = 0.44f, bottomRightAlpha = 0.16f, glintOffsetX = 0.3f)
+                                .border(1.dp, mono.fg.copy(alpha = 0.4f), CircleShape)
                                 .clickable { onTogglePreview(track) },
                             contentAlignment = Alignment.Center,
                         ) {
                             if (isThisTrackBuffering) {
-                                CircularProgressIndicator(color = Color(0xFF202A33), strokeWidth = 2.2.dp, modifier = Modifier.size(22.dp))
+                                CircularProgressIndicator(color = mono.accentFg, strokeWidth = 2.2.dp, modifier = Modifier.size(22.dp))
                             } else {
                                 Icon(
                                     if (isThisTrackPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                                     contentDescription = "Play 30s preview",
-                                    tint = Color(0xFF1F2A33),
+                                    tint = mono.accentFg,
                                     modifier = Modifier.size(30.dp),
                                 )
                             }
@@ -310,7 +310,6 @@ fun TrackDetailScreen(
                 }
             }
 
-            // Thick glowing emerald capsule progress bar matching Screenshots 1–3
             val showFullSongBar = (isLiveSynced && !isThisTrackPlaying && track.durationMs > 0L)
             if (showFullSongBar || track.previewUrl.isNotBlank()) {
                 val barPos = if (showFullSongBar) livePositionMs else previewPosMs
@@ -324,7 +323,7 @@ fun TrackDetailScreen(
                 ) {
                     Text(
                         text = formatMs(barPos),
-                        color = GlassPalette.LiveGreen,
+                        color = mono.fg,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.width(38.dp),
@@ -339,7 +338,7 @@ fun TrackDetailScreen(
                     )
                     Text(
                         text = formatMs(barDur),
-                        color = Color.White.copy(alpha = 0.8f),
+                        color = mono.fgSecondary,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.width(38.dp),
@@ -347,7 +346,6 @@ fun TrackDetailScreen(
                 }
             }
 
-            // Thick frosted glass segmented tabs with glossy white active capsule
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -355,14 +353,12 @@ fun TrackDetailScreen(
                     .height(50.dp)
                     .clip(RoundedCornerShape(50))
                     .liquidGlassBlur(
-                        tintColor = Color(0xFF10192E),
-                        baseTintAlpha = 0.24f,
+                        tintColor = mono.glassTint,
+                        baseTintAlpha = mono.glassBaseAlpha,
                     )
-                    .background(
-                        Brush.verticalGradient(listOf(Color(0x28FFFFFF), Color(0x16FFFFFF), Color(0x1EFFFFFF)))
-                    )
-                    .liquidGlassGlint(topLeftAlpha = 0.30f, bottomRightAlpha = 0.12f, glintOffsetX = 0.25f)
-                    .border(0.9.dp, GlassPalette.CardRim, RoundedCornerShape(50))
+                    .background(mono.cardFillBrush)
+                    .liquidGlassGlint(topLeftAlpha = 0.28f, bottomRightAlpha = 0.12f, glintOffsetX = 0.25f)
+                    .border(0.9.dp, mono.cardRimBrush, RoundedCornerShape(50))
                     .padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
@@ -376,9 +372,9 @@ fun TrackDetailScreen(
                             .then(
                                 if (selected) {
                                     Modifier
-                                        .background(GlassPalette.WhitePillFill)
-                                        .liquidGlassGlint(topLeftAlpha = 0.65f, bottomRightAlpha = 0.15f)
-                                        .border(1.dp, Color.White.copy(alpha = 0.92f), RoundedCornerShape(50))
+                                        .background(mono.activePillFillBrush)
+                                        .liquidGlassGlint(topLeftAlpha = 0.44f, bottomRightAlpha = 0.14f)
+                                        .border(0.9.dp, mono.fg.copy(alpha = 0.4f), RoundedCornerShape(50))
                                 } else Modifier
                             )
                             .clickable { activeTab = idx },
@@ -386,7 +382,7 @@ fun TrackDetailScreen(
                     ) {
                         Text(
                             text = label,
-                            color = if (selected) Color(0xFF17222B) else Color.White.copy(alpha = 0.92f),
+                            color = if (selected) mono.activePillFg else mono.fgSecondary,
                             fontSize = 12.5.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 0.5.sp,
@@ -445,7 +441,7 @@ fun TrackDetailScreen(
 
                 2 -> if (relatedTracks.isEmpty()) {
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        Text("No related tracks found.", color = Color.White.copy(alpha = 0.72f))
+                        Text("No related tracks found.", color = mono.fgSecondary)
                     }
                 } else {
                     LazyColumn(
@@ -456,9 +452,6 @@ fun TrackDetailScreen(
                         items(relatedTracks, key = { it.id }) { rel ->
                             GlassCard(
                                 shape = RoundedCornerShape(22.dp),
-                                fill = Brush.verticalGradient(
-                                    listOf(Color(0x36FFFFFF), Color(0x1EFFFFFF), Color(0x2810181C))
-                                ),
                                 onClick = { onOpenRelatedTrack(rel) },
                             ) {
                                 Row(
@@ -472,13 +465,13 @@ fun TrackDetailScreen(
                                         modifier = Modifier
                                             .size(56.dp)
                                             .clip(RoundedCornerShape(14.dp))
-                                            .border(0.7.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(14.dp)),
+                                            .border(0.7.dp, mono.fg.copy(alpha = 0.2f), RoundedCornerShape(14.dp)),
                                     )
                                     Spacer(Modifier.width(14.dp))
                                     Column(Modifier.weight(1f)) {
                                         Text(
                                             rel.title,
-                                            color = Color.White,
+                                            color = mono.fg,
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 16.sp,
                                             maxLines = 1,
@@ -487,7 +480,7 @@ fun TrackDetailScreen(
                                         Spacer(Modifier.height(2.dp))
                                         Text(
                                             rel.artist,
-                                            color = Color.White.copy(alpha = 0.74f),
+                                            color = mono.fgSecondary,
                                             fontSize = 13.5.sp,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,

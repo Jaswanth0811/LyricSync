@@ -274,7 +274,19 @@ data class AppSettings(
     val popupCompactLyrics: Boolean = false,
     val popupSafeZone: Boolean = true,
     val glassBlurLevel: Float = 24f,
+    val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
 )
+
+enum class AppThemeMode(val id: String, val label: String) {
+    SYSTEM("system", "System"),
+    LIGHT("light", "Light"),
+    DARK("dark", "Dark");
+
+    companion object {
+        fun fromId(id: String): AppThemeMode =
+            entries.firstOrNull { it.id.equals(id, ignoreCase = true) } ?: SYSTEM
+    }
+}
 
 enum class PopupGlassTheme(val id: String, val label: String) {
     SMOKY("smoky", "Smoky Grey"),

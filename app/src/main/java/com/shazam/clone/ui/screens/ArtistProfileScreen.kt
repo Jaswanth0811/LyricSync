@@ -94,15 +94,16 @@ import com.shazam.clone.model.ArtistInfo
 import com.shazam.clone.model.ArtistMember
 import com.shazam.clone.model.ArtistProfileLink
 import com.shazam.clone.model.TrackItem
+import com.shazam.clone.ui.theme.LocalMonoPalette
 import com.shazam.clone.recognition.PlaybackState
 import java.net.URLEncoder
 import java.util.Locale
 import kotlin.math.roundToInt
 
-private val ObsidianBg = Color(0xFF0B0C10)
-private val Slate300 = Color(0xFFCBD5E1)
-private val Slate400 = Color(0xFF94A3B8)
-private val Slate500 = Color(0xFF64748B)
+private val ObsidianBg = Color(0xFF000000)
+private val Slate300 = Color(0xFFE4E4E7)
+private val Slate400 = Color(0xFFA1A1AA)
+private val Slate500 = Color(0xFF71717A)
 
 private val GlobalSocialOrder = listOf(
     "Official Website",
@@ -236,7 +237,7 @@ fun ArtistProfileScreen(
                         .height(360.dp)
                         .background(
                             Brush.verticalGradient(
-                                listOf(Color(0xFF1E293B), Color(0xFF0F172A), ObsidianBg)
+                                listOf(Color(0xFF1C1C1E), Color(0xFF0A0A0C), ObsidianBg)
                             )
                         ),
                 ) {
@@ -264,9 +265,9 @@ fun ArtistProfileScreen(
                             .fillMaxSize()
                             .background(
                                 Brush.verticalGradient(
-                                    0.0f to Color(0x590B0C10),
-                                    0.38f to Color(0x140B0C10),
-                                    0.76f to Color(0xB80B0C10),
+                                    0.0f to Color(0x66000000),
+                                    0.38f to Color(0x1A000000),
+                                    0.76f to Color(0xC2000000),
                                     1.0f to ObsidianBg,
                                 )
                             ),
@@ -358,7 +359,7 @@ fun ArtistProfileScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.Verified,
                                     contentDescription = "Verified Artist",
-                                    tint = Color(0xFF3B82F6),
+                                    tint = Color(0xFFFFFFFF),
                                     modifier = Modifier.size(22.dp),
                                 )
                             }
@@ -434,7 +435,7 @@ fun ArtistProfileScreen(
                     if (bio.isNotBlank()) {
                         Text(
                             text = if (!canExpandBio || bioExpanded) bio else bioPreview,
-                            color = Color(0xE6E2E8F0),
+                            color = Color(0xE6FFFFFF),
                             fontSize = 13.5.sp,
                             lineHeight = 21.sp,
                         )
@@ -527,7 +528,7 @@ fun ArtistProfileScreen(
                                 modifier = Modifier
                                     .size(36.dp)
                                     .clip(CircleShape)
-                                    .background(if (isPlaying) Color(0xFF2563EB) else Color(0x14FFFFFF))
+                                    .background(if (isPlaying) Color(0xFF27272A) else Color(0x14FFFFFF))
                                     .border(1.dp, Color(0x26FFFFFF), CircleShape)
                                     .clickable { onTogglePreview(topTrack) },
                                 contentAlignment = Alignment.Center,
@@ -623,7 +624,7 @@ fun ArtistProfileScreen(
                                     Spacer(Modifier.height(7.dp))
                                     Text(
                                         text = member.name,
-                                        color = Color(0xFFE9EDF5),
+                                        color = Color(0xFFFFFFFF),
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         maxLines = 1,
@@ -710,12 +711,12 @@ fun ArtistProfileScreen(
 private fun memberAvatarGradient(name: String): Brush {
     val palettes = listOf(
         listOf(Color(0xFF4B5563), Color(0xFF1F2937)),
-        listOf(Color(0xFFDB2777), Color(0xFF7E22CE)),
-        listOf(Color(0xFF4338CA), Color(0xFF334155)),
-        listOf(Color(0xFF2563EB), Color(0xFF6D28D9)),
-        listOf(Color(0xFFEC4899), Color(0xFF7C3AED)),
-        listOf(Color(0xFF8B5CF6), Color(0xFF3730A3)),
-        listOf(Color(0xFF2563EB), Color(0xFF0D9488)),
+        listOf(Color(0xFF3F3F46), Color(0xFF18181B)),
+        listOf(Color(0xFF27272A), Color(0xFF334155)),
+        listOf(Color(0xFF27272A), Color(0xFF18181B)),
+        listOf(Color(0xFF52525B), Color(0xFF18181B)),
+        listOf(Color(0xFF3F3F46), Color(0xFF09090B)),
+        listOf(Color(0xFF27272A), Color(0xFF18181B)),
     )
     val idx = (name.trim().lowercase().hashCode() and 0x7FFFFFFF) % palettes.size
     return Brush.linearGradient(palettes[idx])
@@ -883,7 +884,7 @@ private fun MemberPreviewBottomSheet(
                             alpha = (1f - upFrac * 0.25f).coerceIn(0.6f, 1f)
                         }
                         .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
-                        .background(Color(0xFF141720))
+                        .background(Color(0xFF111113))
                         .border(1.dp, Color(0x24FFFFFF), RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
                         .navigationBarsPadding()
                         .padding(start = 22.dp, end = 22.dp, top = 12.dp, bottom = 18.dp),
@@ -941,7 +942,7 @@ private fun MemberPreviewBottomSheet(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = m.name,
-                                    color = Color(0xFFF5F7FA),
+                                    color = Color(0xFFFFFFFF),
                                     fontSize = 23.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     maxLines = 1,
@@ -950,7 +951,7 @@ private fun MemberPreviewBottomSheet(
                                 if (realName.isNotBlank()) {
                                     Text(
                                         text = realName,
-                                        color = Color(0xFFC2C8D4),
+                                        color = Color(0xFFD4D4D8),
                                         fontSize = 14.sp,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -961,13 +962,13 @@ private fun MemberPreviewBottomSheet(
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(50))
-                                            .background(Color(0x2E3B82F6))
-                                            .border(1.dp, Color(0x593B82F6), RoundedCornerShape(50))
+                                            .background(Color(0x26FFFFFF))
+                                            .border(1.dp, Color(0x52FFFFFF), RoundedCornerShape(50))
                                             .padding(horizontal = 11.dp, vertical = 4.dp),
                                     ) {
                                         Text(
                                             text = roleBadge,
-                                            color = Color(0xFF93C5FD),
+                                            color = Color(0xFFE4E4E7),
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             maxLines = 1,
@@ -994,7 +995,7 @@ private fun MemberPreviewBottomSheet(
                         if (shortBio.isNotBlank()) {
                             Text(
                                 text = shortBio,
-                                color = Color(0xFFCBD5E1),
+                                color = Color(0xFFE4E4E7),
                                 fontSize = 13.5.sp,
                                 lineHeight = 20.sp,
                                 maxLines = 4,
@@ -1006,7 +1007,7 @@ private fun MemberPreviewBottomSheet(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 CircularProgressIndicator(
-                                    color = Color(0xFF93C5FD),
+                                    color = Color(0xFFE4E4E7),
                                     strokeWidth = 2.dp,
                                     modifier = Modifier.size(14.dp),
                                 )
@@ -1043,14 +1044,14 @@ private fun MemberPreviewBottomSheet(
                             Icon(
                                 imageVector = Icons.Rounded.KeyboardArrowUp,
                                 contentDescription = "Swipe up for personal profile",
-                                tint = Color(0xFFDBE4F3),
+                                tint = Color(0xFFFFFFFF),
                                 modifier = Modifier
                                     .size(20.dp)
                                     .offset { IntOffset(0, chevronBounce.dp.roundToPx()) },
                             )
                             Text(
                                 text = "SWIPE UP FOR PERSONAL PROFILE",
-                                color = Color(0xFFDBE4F3),
+                                color = Color(0xFFFFFFFF),
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 1.sp,

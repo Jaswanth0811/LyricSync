@@ -1,5 +1,6 @@
 package com.shazam.clone.ui.components
 
+import com.shazam.clone.ui.theme.LocalMonoPalette
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -196,18 +197,18 @@ fun SyncedLyricsView(
                         .padding(horizontal = 18.dp, vertical = 4.dp)
                         .clip(RoundedCornerShape(50))
                         .background(GlassPalette.ResyncGreenFill)
-                        .border(1.dp, Color(0xCC7DFFBA), RoundedCornerShape(50))
+                        .border(1.dp, Color(0xCCFFFFFF), RoundedCornerShape(50))
                         .padding(horizontal = 14.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center,
                 ) {
                     if (isResyncing) {
-                        CircularProgressIndicator(color = Color.White, strokeWidth = 1.8.dp, modifier = Modifier.size(13.dp))
+                        CircularProgressIndicator(color = LocalMonoPalette.current.fg, strokeWidth = 1.8.dp, modifier = Modifier.size(13.dp))
                         Spacer(Modifier.width(8.dp))
                     }
                     Text(
                         text = resyncStatusMessage ?: "Listening to recheck song position...",
-                        color = Color.White,
+                        color = LocalMonoPalette.current.fg,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -245,7 +246,7 @@ fun SyncedLyricsView(
                                 }
                                 Text(
                                     text = "$timingLabel · ${result.source.displayName}",
-                                    color = Color.White,
+                                    color = LocalMonoPalette.current.fg,
                                     fontSize = 11.5.sp,
                                     fontWeight = FontWeight.SemiBold,
                                 )
@@ -254,20 +255,20 @@ fun SyncedLyricsView(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 CircularProgressIndicator(color = GlassPalette.AccentCyan, strokeWidth = 2.dp, modifier = Modifier.size(13.dp))
                                 Spacer(Modifier.width(7.dp))
-                                Text("Trying ${lyricsState.tryingSource?.displayName ?: "sources"}...", color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp)
+                                Text("Trying ${lyricsState.tryingSource?.displayName ?: "sources"}...", color = LocalMonoPalette.current.fg.copy(alpha = 0.85f), fontSize = 12.sp)
                             }
                         } else {
-                            Text("No lyrics found", color = Color.White.copy(alpha = 0.78f), fontSize = 12.5.sp)
+                            Text("No lyrics found", color = LocalMonoPalette.current.fg.copy(alpha = 0.78f), fontSize = 12.5.sp)
                         }
 
                         // Opens per-song lyrics version picker (NOT the global Settings enable/disable modal)
                         GlassPillButton(
                             onClick = { showVersionPicker = true },
                         ) {
-                            Icon(Icons.Rounded.Tune, "Sources", tint = Color.White, modifier = Modifier.size(14.dp))
+                            Icon(Icons.Rounded.Tune, "Sources", tint = LocalMonoPalette.current.fg, modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(5.dp))
                             val countSuffix = if (lyricsState.alternatives.size > 1) " (${lyricsState.alternatives.size})" else ""
-                            Text("Sources$countSuffix", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Sources$countSuffix", color = LocalMonoPalette.current.fg, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
 
@@ -287,16 +288,16 @@ fun SyncedLyricsView(
                                     Icon(
                                         if (isClockRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                                         contentDescription = "Play/Pause",
-                                        tint = Color.White,
+                                        tint = LocalMonoPalette.current.fg,
                                         modifier = Modifier.size(15.dp),
                                     )
                                     Spacer(Modifier.width(4.dp))
-                                    Text(formatTime(posMs), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(formatTime(posMs), color = LocalMonoPalette.current.fg, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                 }
                             }
 
                             val rmContentColor by animateColorAsState(
-                                targetValue = if (showRomanization) Color(0xFF17222B) else Color.White,
+                                targetValue = if (showRomanization) LocalMonoPalette.current.activePillFg else LocalMonoPalette.current.fg,
                                 animationSpec = tween(180),
                                 label = "rm_pill_fg",
                             )
@@ -310,7 +311,7 @@ fun SyncedLyricsView(
                             }
 
                             val trContentColor by animateColorAsState(
-                                targetValue = if (showTranslation) Color(0xFF17222B) else Color.White,
+                                targetValue = if (showTranslation) LocalMonoPalette.current.activePillFg else LocalMonoPalette.current.fg,
                                 animationSpec = tween(180),
                                 label = "tr_pill_fg",
                             )
@@ -341,11 +342,11 @@ fun SyncedLyricsView(
                                         modifier = Modifier.size(26.dp).clip(CircleShape).clickable { onOffsetChange(offsetMs - 500L) },
                                         contentAlignment = Alignment.Center,
                                     ) {
-                                        Icon(Icons.Rounded.Remove, "Delay", tint = Color.White, modifier = Modifier.size(14.dp))
+                                        Icon(Icons.Rounded.Remove, "Delay", tint = LocalMonoPalette.current.fg, modifier = Modifier.size(14.dp))
                                     }
                                     Text(
                                         text = "${if (offsetMs > 0) "+" else ""}${"%.1f".format(offsetMs / 1000f)}s",
-                                        color = Color.White,
+                                        color = LocalMonoPalette.current.fg,
                                         fontSize = 11.5.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         modifier = Modifier.padding(horizontal = 6.dp),
@@ -354,7 +355,7 @@ fun SyncedLyricsView(
                                         modifier = Modifier.size(26.dp).clip(CircleShape).clickable { onOffsetChange(offsetMs + 500L) },
                                         contentAlignment = Alignment.Center,
                                     ) {
-                                        Icon(Icons.Rounded.Add, "Advance", tint = Color.White, modifier = Modifier.size(14.dp))
+                                        Icon(Icons.Rounded.Add, "Advance", tint = LocalMonoPalette.current.fg, modifier = Modifier.size(14.dp))
                                     }
                                 }
                             }
@@ -368,18 +369,18 @@ fun SyncedLyricsView(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 44.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Icon(Icons.Rounded.Lyrics, null, tint = Color.White.copy(alpha = 0.45f), modifier = Modifier.size(44.dp))
+                Icon(Icons.Rounded.Lyrics, null, tint = LocalMonoPalette.current.fg.copy(alpha = 0.45f), modifier = Modifier.size(44.dp))
                 Spacer(Modifier.height(14.dp))
-                Text("No lyrics returned from enabled sources.", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                Text("No lyrics returned from enabled sources.", color = LocalMonoPalette.current.fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(6.dp))
-                Text("Try enabling more sources or reordering them in Settings.", color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp, textAlign = TextAlign.Center)
+                Text("Try enabling more sources or reordering them in Settings.", color = LocalMonoPalette.current.fg.copy(alpha = 0.7f), fontSize = 13.sp, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(16.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     GlassPillButton(active = true, onClick = onOpenSourcesDialog) {
-                        Text("Manage sources", color = Color(0xFF17222B), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text("Manage sources", color = LocalMonoPalette.current.activePillFg, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     }
                     GlassPillButton(onClick = onRetry) {
-                        Text("Retry", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        Text("Retry", color = LocalMonoPalette.current.fg, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                     }
                 }
             }
@@ -389,9 +390,9 @@ fun SyncedLyricsView(
         if (result == null) {
             Box(modifier = Modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    CircularProgressIndicator(color = Color.White, strokeWidth = 2.5.dp)
+                    CircularProgressIndicator(color = LocalMonoPalette.current.fg, strokeWidth = 2.5.dp)
                     Spacer(Modifier.height(12.dp))
-                    Text("Searching ${lyricsState.tryingSource?.displayName ?: "free sources"}...", color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp)
+                    Text("Searching ${lyricsState.tryingSource?.displayName ?: "free sources"}...", color = LocalMonoPalette.current.fg.copy(alpha = 0.8f), fontSize = 13.sp)
                 }
             }
             return@Column
@@ -524,9 +525,9 @@ fun SyncedLyricsView(
                         } else {
                             val color by animateColorAsState(
                                 targetValue = when {
-                                    result.timingType == LyricTimingType.PLAIN -> Color.White.copy(alpha = 0.95f)
+                                    result.timingType == LyricTimingType.PLAIN -> LocalMonoPalette.current.fg.copy(alpha = 0.95f)
                                     isCurrent -> Color.White
-                                    else -> Color.White.copy(alpha = 0.95f)
+                                    else -> LocalMonoPalette.current.fg.copy(alpha = 0.95f)
                                 },
                                 animationSpec = tween(220),
                                 label = "lyric_color",
@@ -555,7 +556,7 @@ fun SyncedLyricsView(
                             } else {
                                 Text(
                                     text = line.text,
-                                    color = Color(0xFFD6F5FF).copy(alpha = if (isCurrent) 0.92f else 0.7f),
+                                    color = LocalMonoPalette.current.fg.copy(alpha = if (isCurrent) 0.92f else 0.7f),
                                     fontSize = if (isCurrent) 14.sp else 12.5.sp,
                                     fontStyle = FontStyle.Italic,
                                     fontWeight = FontWeight.Medium,
@@ -568,7 +569,7 @@ fun SyncedLyricsView(
                             Spacer(Modifier.height(2.dp))
                             Text(
                                 text = trLine,
-                                color = Color.White.copy(alpha = if (isCurrent) 0.88f else 0.7f),
+                                color = LocalMonoPalette.current.fg.copy(alpha = if (isCurrent) 0.88f else 0.7f),
                                 fontSize = if (isCurrent) 14.sp else 12.5.sp,
                                 fontWeight = FontWeight.Normal,
                                 lineHeight = 18.sp,
@@ -585,7 +586,7 @@ fun SyncedLyricsView(
                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = attr.label,
-                            color = Color.White.copy(alpha = 0.65f),
+                            color = LocalMonoPalette.current.fg.copy(alpha = 0.65f),
                             fontSize = 12.sp,
                             textDecoration = if (attr.url != null) TextDecoration.Underline else TextDecoration.None,
                             modifier = Modifier.clickable(enabled = attr.url != null) {
@@ -593,7 +594,7 @@ fun SyncedLyricsView(
                             },
                         )
                         if (!attr.submitterName.isNullOrBlank()) {
-                            Text(" · submitted by ", color = Color.White.copy(alpha = 0.5f), fontSize = 12.sp)
+                            Text(" · submitted by ", color = LocalMonoPalette.current.fg.copy(alpha = 0.5f), fontSize = 12.sp)
                             Text(
                                 text = attr.submitterName,
                                 color = GlassPalette.AccentSky,
@@ -627,29 +628,29 @@ fun SyncedLyricsView(
                 contentDescription = if (isFullScreen) "Exit full screen lyrics" else "Full screen lyrics",
                 onClick = onToggleFullScreen,
                 size = 44.dp,
-                tint = Color.White,
+                tint = LocalMonoPalette.current.fg,
             )
 
             Box(
                 modifier = Modifier
-                    .shadow(14.dp, RoundedCornerShape(50), ambientColor = Color(0xFF1CE87F), spotColor = Color(0xFF1CE87F)),
+                    .shadow(14.dp, RoundedCornerShape(50), ambientColor = Color(0xFF000000), spotColor = Color(0xFF000000)),
             ) {
                 GlassPillButton(
-                    fillOverride = Brush.verticalGradient(listOf(Color(0xE834D884), Color(0xE81BA862))),
-                    rimOverride = Brush.linearGradient(listOf(Color(0xFFAEFFD6), Color(0xCC5DF2A0), Color(0xEE98FFC9))),
+                    active = true,
+                    rimOverride = Brush.linearGradient(listOf(Color(0x88FFFFFF), Color(0x33FFFFFF), Color(0x66FFFFFF))),
                     onClick = { if (!isResyncing) onResyncLive() },
                 ) {
                     Box(modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (isResyncing) {
-                                CircularProgressIndicator(color = Color.White, strokeWidth = 1.8.dp, modifier = Modifier.size(14.dp))
+                                CircularProgressIndicator(color = LocalMonoPalette.current.activePillFg, strokeWidth = 1.8.dp, modifier = Modifier.size(14.dp))
                             } else {
-                                Icon(Icons.Rounded.Sync, "Re-sync", tint = Color.White, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Rounded.Sync, "Re-sync", tint = LocalMonoPalette.current.activePillFg, modifier = Modifier.size(16.dp))
                             }
                             Spacer(Modifier.width(6.dp))
                             Text(
                                 text = if (isResyncing) "Syncing..." else "Re-sync",
-                                color = Color.White,
+                                color = LocalMonoPalette.current.activePillFg,
                                 fontSize = 13.5.sp,
                                 fontWeight = FontWeight.Bold,
                             )
@@ -703,7 +704,7 @@ private fun LyricsVersionsDialog(
                 .clip(RoundedCornerShape(28.dp))
                 .background(
                     Brush.verticalGradient(
-                        listOf(Color(0xE828314D), Color(0xF0151A2B), Color(0xF60C101C))
+                        listOf(Color(0xF51A1A1D), Color(0xF80A0A0C), Color(0xFA050507))
                     )
                 )
                 .liquidGlassGlint(topLeftAlpha = 0.42f, bottomRightAlpha = 0.18f)
@@ -717,21 +718,21 @@ private fun LyricsVersionsDialog(
             ) {
                 Text(
                     text = "Lyrics versions",
-                    color = Color.White,
+                    color = LocalMonoPalette.current.fg,
                     fontSize = 19.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
                     text = "Choose another version for this song if you don't like the recommended one. Syllable lyrics are prioritized first.",
-                    color = Color.White.copy(alpha = 0.78f),
+                    color = LocalMonoPalette.current.fg.copy(alpha = 0.78f),
                     fontSize = 12.5.sp,
                     lineHeight = 17.sp,
                     textAlign = TextAlign.Center,
                 )
             }
 
-            HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
+            HorizontalDivider(color = LocalMonoPalette.current.fg.copy(alpha = 0.1f))
 
             if (alternatives.isEmpty()) {
                 Box(
@@ -742,10 +743,10 @@ private fun LyricsVersionsDialog(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             CircularProgressIndicator(color = GlassPalette.AccentCyan, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(10.dp))
-                            Text("Searching sources...", color = Color.White.copy(alpha = 0.85f), fontSize = 13.5.sp)
+                            Text("Searching sources...", color = LocalMonoPalette.current.fg.copy(alpha = 0.85f), fontSize = 13.5.sp)
                         }
                     } else {
-                        Text("No alternate versions found.", color = Color.White.copy(alpha = 0.7f), fontSize = 13.5.sp)
+                        Text("No alternate versions found.", color = LocalMonoPalette.current.fg.copy(alpha = 0.7f), fontSize = 13.5.sp)
                     }
                 }
             } else {
@@ -763,14 +764,14 @@ private fun LyricsVersionsDialog(
                         }
                         val timingColor = when (altRes.timingType) {
                             LyricTimingType.SYLLABLE -> GlassPalette.AccentCyan
-                            LyricTimingType.WORD -> Color(0xFFA2ECFF)
-                            LyricTimingType.LINE -> Color.White.copy(alpha = 0.78f)
-                            LyricTimingType.PLAIN -> Color.White.copy(alpha = 0.5f)
+                            LyricTimingType.WORD -> Color(0xFFD4D4D8)
+                            LyricTimingType.LINE -> LocalMonoPalette.current.fg.copy(alpha = 0.78f)
+                            LyricTimingType.PLAIN -> LocalMonoPalette.current.fg.copy(alpha = 0.5f)
                         }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(if (isActive) Color(0x2847B3FF) else Color.Transparent)
+                                .background(if (isActive) Color(0x26FFFFFF) else Color.Transparent)
                                 .clickable { onSelect(srcId) }
                                 .padding(horizontal = 20.dp, vertical = 14.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -779,7 +780,7 @@ private fun LyricsVersionsDialog(
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text(
                                         text = srcId.displayName,
-                                        color = Color.White,
+                                        color = LocalMonoPalette.current.fg,
                                         fontSize = 15.5.sp,
                                         fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
                                     )
@@ -809,7 +810,7 @@ private fun LyricsVersionsDialog(
                                 Spacer(Modifier.height(2.dp))
                                 Text(
                                     text = "${altRes.lines.size} lines · ${srcId.subtitle}",
-                                    color = Color.White.copy(alpha = 0.56f),
+                                    color = LocalMonoPalette.current.fg.copy(alpha = 0.56f),
                                     fontSize = 11.5.sp,
                                     maxLines = 1,
                                 )
@@ -823,7 +824,7 @@ private fun LyricsVersionsDialog(
                                 )
                             }
                         }
-                        HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+                        HorizontalDivider(color = LocalMonoPalette.current.fg.copy(alpha = 0.08f))
                     }
                 }
             }
@@ -836,11 +837,11 @@ private fun LyricsVersionsDialog(
                 ) {
                     CircularProgressIndicator(color = GlassPalette.AccentCyan, strokeWidth = 1.6.dp, modifier = Modifier.size(12.dp))
                     Spacer(Modifier.width(7.dp))
-                    Text("Checking more sources for syllable lyrics...", color = Color.White.copy(alpha = 0.65f), fontSize = 11.5.sp)
+                    Text("Checking more sources for syllable lyrics...", color = LocalMonoPalette.current.fg.copy(alpha = 0.65f), fontSize = 11.5.sp)
                 }
             }
 
-            HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
+            HorizontalDivider(color = LocalMonoPalette.current.fg.copy(alpha = 0.12f))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -857,9 +858,9 @@ private fun LyricsVersionsDialog(
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.Rounded.Refresh, null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(16.dp))
+                    Icon(Icons.Rounded.Refresh, null, tint = LocalMonoPalette.current.fg.copy(alpha = 0.85f), modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Recheck all", color = Color.White, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
+                    Text("Recheck all", color = LocalMonoPalette.current.fg, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
                 }
                 Box(
                     modifier = Modifier
@@ -911,7 +912,7 @@ private fun InstrumentalDotsRow(
                         scaleY = dotScale
                     }
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = dotAlpha)),
+                    .background(LocalMonoPalette.current.fg.copy(alpha = dotAlpha)),
             )
         }
     }
@@ -940,7 +941,7 @@ private fun SyllableKaraokeLine(
 
     val fontSize = if (line.isBackground) 18.sp else 25.sp
     val fontStyle = if (line.isBackground) FontStyle.Italic else FontStyle.Normal
-    val unfilled = Color.White.copy(alpha = 0.38f)
+    val unfilled = LocalMonoPalette.current.fg.copy(alpha = 0.38f)
 
     FlowRow(
         horizontalArrangement = Arrangement.Start,
@@ -1026,8 +1027,8 @@ private fun SubSyllableKaraokeLine(
         groups
     }
 
-    val activeCol = Color(0xFFD6F5FF).copy(alpha = 0.95f)
-    val dimCol = Color(0xFFD6F5FF).copy(alpha = 0.36f)
+    val activeCol = LocalMonoPalette.current.fg.copy(alpha = 0.95f)
+    val dimCol = LocalMonoPalette.current.fg.copy(alpha = 0.36f)
 
     FlowRow(
         horizontalArrangement = Arrangement.Start,

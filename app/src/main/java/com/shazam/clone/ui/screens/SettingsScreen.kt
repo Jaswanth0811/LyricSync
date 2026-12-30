@@ -24,10 +24,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBackIosNew
 import androidx.compose.material.icons.rounded.BlurOn
+import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.GTranslate
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Translate
@@ -41,7 +44,6 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import com.shazam.clone.BuildConfig
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,7 +58,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.shazam.clone.BuildConfig
 import com.shazam.clone.model.AppSettings
+import com.shazam.clone.model.AppThemeMode
 import com.shazam.clone.model.ChartRegion
 import com.shazam.clone.model.LanguageOption
 import com.shazam.clone.model.PopupGlassTheme
@@ -64,10 +68,9 @@ import com.shazam.clone.model.RecognitionEngine
 import com.shazam.clone.ui.components.AmbientGlassBackground
 import com.shazam.clone.ui.components.GlassCard
 import com.shazam.clone.ui.components.GlassCircleButton
-import com.shazam.clone.ui.components.GlassPalette
 import com.shazam.clone.ui.components.liquidGlassBlur
 import com.shazam.clone.ui.components.liquidGlassGlint
-import com.shazam.clone.ui.theme.ShazamColors
+import com.shazam.clone.ui.theme.LocalMonoPalette
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import kotlin.math.roundToInt
@@ -89,6 +92,7 @@ fun SettingsScreen(
     onCheckForUpdates: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    val mono = LocalMonoPalette.current
     var auddToken by remember(settings.auddApiToken) { mutableStateOf(settings.auddApiToken) }
     var blKey by remember(settings.betterLyricsApiKey) { mutableStateOf(settings.betterLyricsApiKey) }
     var discogsToken by remember(settings.discogsToken) { mutableStateOf(settings.discogsToken) }
@@ -101,12 +105,19 @@ fun SettingsScreen(
     val firstSource = settings.lyricsSources.firstOrNull { it.enabled }?.source?.displayName ?: "None"
     val selectedLang = LanguageOption.byCode(settings.translationLanguageCode)
 
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedContainerColor = mono.fieldFocusedBg,
+        unfocusedContainerColor = mono.fieldBg,
+        focusedBorderColor = mono.fieldFocusedBorder,
+        unfocusedBorderColor = mono.fieldBorder,
+        focusedTextColor = mono.fg,
+        unfocusedTextColor = mono.fg,
+        cursorColor = mono.fg,
+    )
+
     AmbientGlassBackground(
         modifier = modifier,
-        topGlowColor = Color(0xFF0E4FA8),
-        secondaryGlowColor = Color(0xFF4F2CB5),
-        accentGlowColor = Color(0xFF0084BA),
-        intensity = 0.72f,
+        intensity = 0.8f,
     ) {
         Column(
             modifier = Modifier
@@ -127,13 +138,199 @@ fun SettingsScreen(
                     onClick = onBack,
                     size = 40.dp,
                 )
-                Text("Settings", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp)
+                Text("Settings", color = mono.fg, fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp)
             }
 
             LazyColumn(
                 contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
+                item {
+                    SectionLabel("APPEARANCE")
+                    GlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
+                        Column {
+                            // Theme selector: System / Light / Dark
+                            Column(modifier = Modifier.padding(16.dp)) {
+                                Text("Theme", color = mono.fg, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    text = "Full monochrome black & white style",
+                                    color = mono.fgMuted,
+                                    fontSize = 12.sp,
+                                )
+                                Spacer(Modifier.height(10.dp))
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(mono.fg.copy(alpha = 0.08f))
+                                        .border(0.8.dp, mono.divider, RoundedCornerShape(14.dp))
+                                        .padding(4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    AppThemeMode.entries.forEach { mode ->
+                                        val selected = settings.themeMode == mode
+                                        val icon = when (mode) {
+                                            AppThemeMode.SYSTEM -> Icons.Rounded.BrightnessAuto
+                                            AppThemeMode.LIGHT -> Icons.Rounded.LightMode
+                                            AppThemeMode.DARK -> Icons.Rounded.DarkMode
+                                        }
+                                        Row(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(if (selected) mono.activePillFillBrush else Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent)))
+                                                .clickable { onUpdateSettings(settings.copy(themeMode = mode)) }
+                                                .padding(vertical = 9.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.Center,
+                                        ) {
+                                            Icon(
+                                                imageVector = icon,
+                                                contentDescription = mode.label,
+                                                tint = if (selected) mono.activePillFg else mono.fgSecondary,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                            Spacer(Modifier.width(6.dp))
+                                            Text(
+                                                text = mode.label,
+                                                color = if (selected) mono.activePillFg else mono.fgSecondary,
+                                                fontSize = 12.5.sp,
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            HorizontalDivider(color = mono.divider)
+
+                            // Glass blur slider + monochrome live preview
+                            Column(modifier = Modifier.padding(16.dp)) {
+                                val pct = ((settings.glassBlurLevel / 40f) * 100f).roundToInt().coerceIn(0, 100)
+                                val previewHaze = remember { HazeState() }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Rounded.BlurOn, null, tint = mono.fg, modifier = Modifier.size(21.dp))
+                                        Spacer(Modifier.width(10.dp))
+                                        Column {
+                                            Text("Glass blur", color = mono.fg, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold)
+                                            Text(
+                                                text = when {
+                                                    settings.glassBlurLevel < 2f -> "Crystal clear"
+                                                    settings.glassBlurLevel < 14f -> "Subtle frost"
+                                                    settings.glassBlurLevel < 28f -> "Balanced iOS glass"
+                                                    else -> "Heavy frost"
+                                                },
+                                                color = mono.fgMuted,
+                                                fontSize = 12.sp,
+                                            )
+                                        }
+                                    }
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Text(
+                                            text = "$pct%",
+                                            color = mono.fg,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                        if (settings.glassBlurLevel.roundToInt() != 24) {
+                                            Text(
+                                                text = "Reset",
+                                                color = mono.fgSecondary,
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(50))
+                                                    .background(mono.fg.copy(alpha = 0.12f))
+                                                    .clickable { onUpdateSettings(settings.copy(glassBlurLevel = 24f)) }
+                                                    .padding(horizontal = 9.dp, vertical = 3.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                                Spacer(Modifier.height(12.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(60.dp)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .border(0.8.dp, mono.divider, RoundedCornerShape(16.dp)),
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .hazeSource(state = previewHaze)
+                                            .background(
+                                                Brush.horizontalGradient(
+                                                    if (mono.isDark) {
+                                                        listOf(Color(0xFF000000), Color(0xFF52525B), Color(0xFFFFFFFF), Color(0xFF27272A))
+                                                    } else {
+                                                        listOf(Color(0xFFFFFFFF), Color(0xFFA1A1AA), Color(0xFF000000), Color(0xFFD4D4D8))
+                                                    }
+                                                )
+                                            )
+                                            .padding(horizontal = 16.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Text("LyricSync", color = if (mono.isDark) Color.White else Color.Black, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                                        Text("♪ 1:24", color = if (mono.isDark) Color.Black else Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.Center)
+                                            .fillMaxWidth(0.76f)
+                                            .height(38.dp)
+                                            .clip(RoundedCornerShape(50))
+                                            .liquidGlassBlur(
+                                                hazeState = previewHaze,
+                                                blurDp = settings.glassBlurLevel,
+                                                tintColor = mono.dockTint,
+                                                baseTintAlpha = if (mono.isDark) 0.34f else 0.48f,
+                                            )
+                                            .background(mono.dockFillBrush)
+                                            .liquidGlassGlint(topLeftAlpha = 0.30f, bottomRightAlpha = 0.12f)
+                                            .border(0.9.dp, mono.cardRimBrush, RoundedCornerShape(50)),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = "Glass preview · ${settings.glassBlurLevel.roundToInt()} dp",
+                                            color = mono.fg,
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                Slider(
+                                    value = settings.glassBlurLevel,
+                                    onValueChange = { onUpdateSettings(settings.copy(glassBlurLevel = it)) },
+                                    valueRange = 0f..40f,
+                                    colors = SliderDefaults.colors(
+                                        thumbColor = mono.fg,
+                                        activeTrackColor = mono.fg,
+                                        inactiveTrackColor = mono.fg.copy(alpha = 0.22f),
+                                    ),
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                Text(
+                                    text = "Applies live to cards, buttons, top tabs, mini-player & bottom dock (real blur on Android 12+).",
+                                    color = mono.fgMuted,
+                                    fontSize = 11.5.sp,
+                                    lineHeight = 15.sp,
+                                )
+                            }
+                        }
+                    }
+                }
+
                 item {
                     SectionLabel("LYRICS, ROMANIZATION & TRANSLATION")
                     GlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
@@ -145,26 +342,26 @@ fun SettingsScreen(
                                     .padding(16.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Icon(Icons.Rounded.Lyrics, null, tint = GlassPalette.AccentCyan, modifier = Modifier.size(23.dp))
+                                Icon(Icons.Rounded.Lyrics, null, tint = mono.fg, modifier = Modifier.size(23.dp))
                                 Spacer(Modifier.width(12.dp))
                                 Column(Modifier.weight(1f)) {
-                                    Text("Lyrics sources", color = Color.White, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("Lyrics sources", color = mono.fg, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold)
                                     Text(
                                         "$enabledCount/${settings.lyricsSources.size} active · First: $firstSource",
-                                        color = Color.White.copy(alpha = 0.65f),
+                                        color = mono.fgSecondary,
                                         fontSize = 12.sp,
                                     )
                                 }
-                                Icon(Icons.Rounded.ChevronRight, null, tint = Color.White.copy(alpha = 0.45f))
+                                Icon(Icons.Rounded.ChevronRight, null, tint = mono.fgMuted)
                             }
-                            HorizontalDivider(color = Color.White.copy(alpha = 0.09f))
+                            HorizontalDivider(color = mono.divider)
                             SettingSwitchRow(
                                 title = "Prioritize syllable lyrics",
                                 subtitle = "Keep searching past a line-synced match for word-by-word lyrics",
                                 checked = settings.prioritizeSyllableLyrics,
                                 onCheckedChange = { onUpdateSettings(settings.copy(prioritizeSyllableLyrics = it)) },
                             )
-                            HorizontalDivider(color = Color.White.copy(alpha = 0.09f))
+                            HorizontalDivider(color = mono.divider)
                             SettingSwitchRow(
                                 title = "Romanize lyrics",
                                 subtitle = "Show Latin pronunciation for Hindi, Telugu, Tamil, Korean, Japanese & more",
@@ -172,7 +369,7 @@ fun SettingsScreen(
                                 onCheckedChange = { onUpdateSettings(settings.copy(showRomanization = it)) },
                                 leadingIcon = Icons.Rounded.Translate,
                             )
-                            HorizontalDivider(color = Color.White.copy(alpha = 0.09f))
+                            HorizontalDivider(color = mono.divider)
                             SettingSwitchRow(
                                 title = "Translate lyrics",
                                 subtitle = "Show line-by-line translation in your preferred language",
@@ -180,7 +377,7 @@ fun SettingsScreen(
                                 onCheckedChange = { onUpdateSettings(settings.copy(showTranslation = it)) },
                                 leadingIcon = Icons.Rounded.GTranslate,
                             )
-                            HorizontalDivider(color = Color.White.copy(alpha = 0.09f))
+                            HorizontalDivider(color = mono.divider)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -190,25 +387,25 @@ fun SettingsScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 Column(Modifier.weight(1f)) {
-                                    Text("Preferred translation language", color = Color.White, fontSize = 15.5.sp, fontWeight = FontWeight.Medium)
-                                    Text("Used when Translate is enabled", color = Color.White.copy(alpha = 0.52f), fontSize = 12.sp)
+                                    Text("Preferred translation language", color = mono.fg, fontSize = 15.5.sp, fontWeight = FontWeight.Medium)
+                                    Text("Used when Translate is enabled", color = mono.fgMuted, fontSize = 12.sp)
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
                                         "${selectedLang.label} (${selectedLang.nativeName})",
-                                        color = GlassPalette.AccentCyan,
+                                        color = mono.fg,
                                         fontWeight = FontWeight.SemiBold,
                                         fontSize = 13.sp,
                                     )
-                                    Icon(Icons.Rounded.ChevronRight, null, tint = Color.White.copy(alpha = 0.45f), modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Rounded.ChevronRight, null, tint = mono.fgMuted, modifier = Modifier.size(18.dp))
                                 }
                             }
-                            HorizontalDivider(color = Color.White.copy(alpha = 0.09f))
+                            HorizontalDivider(color = mono.divider)
                             Column(Modifier.padding(16.dp)) {
-                                Text("BetterLyrics API Key (optional)", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                Text("BetterLyrics API Key (optional)", color = mono.fg, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                                 Text(
                                     "Needed only for uncached QQ Portato lookups. Cached tracks work free.",
-                                    color = Color.White.copy(alpha = 0.52f),
+                                    color = mono.fgMuted,
                                     fontSize = 11.5.sp,
                                 )
                                 Spacer(Modifier.height(8.dp))
@@ -218,17 +415,10 @@ fun SettingsScreen(
                                         blKey = it
                                         onUpdateSettings(settings.copy(betterLyricsApiKey = it))
                                     },
-                                    placeholder = { Text("Leave blank for free cached mode", fontSize = 13.sp) },
+                                    placeholder = { Text("Leave blank for free cached mode", color = mono.fgMuted, fontSize = 13.sp) },
                                     singleLine = true,
                                     shape = RoundedCornerShape(14.dp),
-                                    colors = OutlinedTextFieldDefaults.colors(
-                                        focusedContainerColor = Color(0x22FFFFFF),
-                                        unfocusedContainerColor = Color(0x14FFFFFF),
-                                        focusedBorderColor = GlassPalette.AccentCyan,
-                                        unfocusedBorderColor = Color(0x22FFFFFF),
-                                        focusedTextColor = Color.White,
-                                        unfocusedTextColor = Color.White,
-                                    ),
+                                    colors = fieldColors,
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                             }
@@ -250,23 +440,23 @@ fun SettingsScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Column(Modifier.weight(1f)) {
-                                        Text(engine.label, color = Color.White, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold)
-                                        Text(engine.description, color = Color.White.copy(alpha = 0.62f), fontSize = 12.sp)
+                                        Text(engine.label, color = mono.fg, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold)
+                                        Text(engine.description, color = mono.fgSecondary, fontSize = 12.sp)
                                     }
                                     Text(
                                         text = if (selected) "Active" else "Use",
-                                        color = if (selected) GlassPalette.AccentCyan else Color.White.copy(alpha = 0.45f),
+                                        color = if (selected) mono.fg else mono.fgMuted,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 12.5.sp,
                                     )
                                 }
-                                if (idx == 0) HorizontalDivider(color = Color.White.copy(alpha = 0.09f))
+                                if (idx == 0) HorizontalDivider(color = mono.divider)
                             }
 
                             if (settings.recognitionEngine == RecognitionEngine.AUDD_API) {
-                                HorizontalDivider(color = Color.White.copy(alpha = 0.09f))
+                                HorizontalDivider(color = mono.divider)
                                 Column(Modifier.padding(16.dp)) {
-                                    Text("AudD API Token", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                    Text("AudD API Token", color = mono.fg, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                                     Spacer(Modifier.height(6.dp))
                                     OutlinedTextField(
                                         value = auddToken,
@@ -274,36 +464,29 @@ fun SettingsScreen(
                                             auddToken = it
                                             onUpdateSettings(settings.copy(auddApiToken = it))
                                         },
-                                        placeholder = { Text("Paste token from dashboard.audd.io", fontSize = 13.sp) },
+                                        placeholder = { Text("Paste token from dashboard.audd.io", color = mono.fgMuted, fontSize = 13.sp) },
                                         singleLine = true,
                                         shape = RoundedCornerShape(14.dp),
-                                        colors = OutlinedTextFieldDefaults.colors(
-                                            focusedContainerColor = Color(0x22FFFFFF),
-                                            unfocusedContainerColor = Color(0x14FFFFFF),
-                                            focusedBorderColor = GlassPalette.AccentCyan,
-                                            unfocusedBorderColor = Color(0x22FFFFFF),
-                                            focusedTextColor = Color.White,
-                                            unfocusedTextColor = Color.White,
-                                        ),
+                                        colors = fieldColors,
                                         modifier = Modifier.fillMaxWidth(),
                                     )
                                 }
                             }
-                            HorizontalDivider(color = Color.White.copy(alpha = 0.09f))
+                            HorizontalDivider(color = mono.divider)
                             SettingSwitchRow(
                                 title = "Long Sync",
                                 subtitle = "Continuously listen on Home until a song matches, then open it",
                                 checked = settings.longSyncEnabled,
                                 onCheckedChange = { onUpdateSettings(settings.copy(longSyncEnabled = it)) },
                             )
-                            HorizontalDivider(color = Color.White.copy(alpha = 0.09f))
+                            HorizontalDivider(color = mono.divider)
                             SettingSwitchRow(
                                 title = "Auto Sync (Notification)",
                                 subtitle = "Keep mic on in background, fetch songs continuously & show them in notifications (tap & hold logo)",
                                 checked = autoSyncRunning,
                                 onCheckedChange = { onToggleAutoSync() },
                             )
-                            HorizontalDivider(color = Color.White.copy(alpha = 0.09f))
+                            HorizontalDivider(color = mono.divider)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -313,23 +496,23 @@ fun SettingsScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 Column(Modifier.weight(1f).padding(end = 10.dp)) {
-                                    Text("Quick Tile Pop-Up Overlay", color = Color.White, fontSize = 15.5.sp, fontWeight = FontWeight.Medium)
+                                    Text("Quick Tile Pop-Up Overlay", color = mono.fg, fontSize = 15.5.sp, fontWeight = FontWeight.Medium)
                                     Text(
                                         "Show floating song & lyrics bubble over other apps from Quick Settings tile",
-                                        color = Color.White.copy(alpha = 0.6f),
+                                        color = mono.fgSecondary,
                                         fontSize = 12.sp,
                                     )
                                 }
                                 Text(
                                     text = if (hasOverlayPermission) "Allowed" else "Allow",
-                                    color = if (hasOverlayPermission) GlassPalette.LiveGreen else GlassPalette.AccentCyan,
+                                    color = if (hasOverlayPermission) mono.fg else mono.fgSecondary,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 12.5.sp,
                                 )
                             }
-                            HorizontalDivider(color = Color.White.copy(alpha = 0.09f))
+                            HorizontalDivider(color = mono.divider)
                             Column(Modifier.padding(16.dp)) {
-                                Text("Pop-Up Glass UI Preset", color = Color.White, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
+                                Text("Pop-Up Glass UI Preset", color = mono.fg, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
                                 Spacer(Modifier.height(8.dp))
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -341,10 +524,10 @@ fun SettingsScreen(
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .clip(RoundedCornerShape(12.dp))
-                                                .background(if (selected) Color(0x458B5CF6) else Color(0x14FFFFFF))
+                                                .background(if (selected) mono.activePillFillBrush else mono.cardFillBrush)
                                                 .border(
                                                     width = if (selected) 1.dp else 0.7.dp,
-                                                    color = if (selected) Color(0xFFA78BFA) else Color(0x22FFFFFF),
+                                                    color = if (selected) mono.fg else mono.divider,
                                                     shape = RoundedCornerShape(12.dp),
                                                 )
                                                 .clickable { onUpdateSettings(settings.copy(popupGlassTheme = preset)) }
@@ -352,12 +535,8 @@ fun SettingsScreen(
                                             contentAlignment = Alignment.Center,
                                         ) {
                                             Text(
-                                                text = when (preset) {
-                                                    PopupGlassTheme.SMOKY -> "Smoky Grey"
-                                                    PopupGlassTheme.SLATE -> "Slate Mist"
-                                                    PopupGlassTheme.PEARL -> "Soft Pearl"
-                                                },
-                                                color = if (selected) Color.White else Color.White.copy(alpha = 0.72f),
+                                                text = preset.label,
+                                                color = if (selected) mono.activePillFg else mono.fgSecondary,
                                                 fontSize = 11.5.sp,
                                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                             )
@@ -365,7 +544,7 @@ fun SettingsScreen(
                                     }
                                 }
                             }
-                            HorizontalDivider(color = Color.White.copy(alpha = 0.09f))
+                            HorizontalDivider(color = mono.divider)
                             SettingSwitchRow(
                                 title = "Safe Zone Positioning",
                                 subtitle = "Keep floating bubble cleanly below the status bar & clock",
@@ -382,12 +561,12 @@ fun SettingsScreen(
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Text(
                                 "MusicBrainz, JioSaavn, TheAudioDB, Deezer, Apple Music, Wikidata, Wikipedia & Lyrics DBs already run free with no key. Add optional personal tokens below to unlock extra liner-note credits:",
-                                color = Color.White.copy(alpha = 0.62f),
+                                color = mono.fgSecondary,
                                 fontSize = 12.sp,
                                 lineHeight = 16.sp,
                             )
                             Column {
-                                Text("Discogs Personal Token (liner notes & extraartists)", color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+                                Text("Discogs Personal Token (liner notes & extraartists)", color = mono.fg, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
                                 Spacer(Modifier.height(5.dp))
                                 OutlinedTextField(
                                     value = discogsToken,
@@ -395,22 +574,15 @@ fun SettingsScreen(
                                         discogsToken = it
                                         onUpdateSettings(settings.copy(discogsToken = it))
                                     },
-                                    placeholder = { Text("Optional — discogs.com/settings/developers", fontSize = 12.5.sp) },
+                                    placeholder = { Text("Optional — discogs.com/settings/developers", color = mono.fgMuted, fontSize = 12.5.sp) },
                                     singleLine = true,
                                     shape = RoundedCornerShape(14.dp),
-                                    colors = OutlinedTextFieldDefaults.colors(
-                                        focusedContainerColor = Color(0x22FFFFFF),
-                                        unfocusedContainerColor = Color(0x14FFFFFF),
-                                        focusedBorderColor = GlassPalette.AccentCyan,
-                                        unfocusedBorderColor = Color(0x22FFFFFF),
-                                        focusedTextColor = Color.White,
-                                        unfocusedTextColor = Color.White,
-                                    ),
+                                    colors = fieldColors,
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                             }
                             Column {
-                                Text("Last.fm API Key (artist listeners, tags & bio)", color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+                                Text("Last.fm API Key (artist listeners, tags & bio)", color = mono.fg, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
                                 Spacer(Modifier.height(5.dp))
                                 OutlinedTextField(
                                     value = lastFmKey,
@@ -418,22 +590,15 @@ fun SettingsScreen(
                                         lastFmKey = it
                                         onUpdateSettings(settings.copy(lastFmApiKey = it))
                                     },
-                                    placeholder = { Text("Optional — last.fm/api/account/create", fontSize = 12.5.sp) },
+                                    placeholder = { Text("Optional — last.fm/api/account/create", color = mono.fgMuted, fontSize = 12.5.sp) },
                                     singleLine = true,
                                     shape = RoundedCornerShape(14.dp),
-                                    colors = OutlinedTextFieldDefaults.colors(
-                                        focusedContainerColor = Color(0x22FFFFFF),
-                                        unfocusedContainerColor = Color(0x14FFFFFF),
-                                        focusedBorderColor = GlassPalette.AccentCyan,
-                                        unfocusedBorderColor = Color(0x22FFFFFF),
-                                        focusedTextColor = Color.White,
-                                        unfocusedTextColor = Color.White,
-                                    ),
+                                    colors = fieldColors,
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                             }
                             Column {
-                                Text("Musixmatch API Key (extra genre & track link)", color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+                                Text("Musixmatch API Key (extra genre & track link)", color = mono.fg, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
                                 Spacer(Modifier.height(5.dp))
                                 OutlinedTextField(
                                     value = musixmatchKey,
@@ -441,149 +606,13 @@ fun SettingsScreen(
                                         musixmatchKey = it
                                         onUpdateSettings(settings.copy(musixmatchApiKey = it))
                                     },
-                                    placeholder = { Text("Optional — developer.musixmatch.com", fontSize = 12.5.sp) },
+                                    placeholder = { Text("Optional — developer.musixmatch.com", color = mono.fgMuted, fontSize = 12.5.sp) },
                                     singleLine = true,
                                     shape = RoundedCornerShape(14.dp),
-                                    colors = OutlinedTextFieldDefaults.colors(
-                                        focusedContainerColor = Color(0x22FFFFFF),
-                                        unfocusedContainerColor = Color(0x14FFFFFF),
-                                        focusedBorderColor = GlassPalette.AccentCyan,
-                                        unfocusedBorderColor = Color(0x22FFFFFF),
-                                        focusedTextColor = Color.White,
-                                        unfocusedTextColor = Color.White,
-                                    ),
+                                    colors = fieldColors,
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                             }
-                        }
-                    }
-                }
-
-                item {
-                    SectionLabel("APPEARANCE · LIQUID GLASS")
-                    GlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            val pct = ((settings.glassBlurLevel / 40f) * 100f).roundToInt().coerceIn(0, 100)
-                            val previewHaze = remember { HazeState() }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Rounded.BlurOn, null, tint = GlassPalette.AccentCyan, modifier = Modifier.size(21.dp))
-                                    Spacer(Modifier.width(10.dp))
-                                    Column {
-                                        Text("Glass blur", color = Color.White, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold)
-                                        Text(
-                                            text = when {
-                                                settings.glassBlurLevel < 2f -> "Crystal clear"
-                                                settings.glassBlurLevel < 14f -> "Subtle frost"
-                                                settings.glassBlurLevel < 28f -> "Balanced iOS glass"
-                                                else -> "Heavy frost"
-                                            },
-                                            color = Color.White.copy(alpha = 0.58f),
-                                            fontSize = 12.sp,
-                                        )
-                                    }
-                                }
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Text(
-                                        text = "$pct%",
-                                        color = GlassPalette.AccentCyan,
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                    if (settings.glassBlurLevel.roundToInt() != 24) {
-                                        Text(
-                                            text = "Reset",
-                                            color = Color.White.copy(alpha = 0.65f),
-                                            fontSize = 11.5.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(50))
-                                                .background(Color.White.copy(alpha = 0.12f))
-                                                .clickable { onUpdateSettings(settings.copy(glassBlurLevel = 24f)) }
-                                                .padding(horizontal = 9.dp, vertical = 3.dp),
-                                        )
-                                    }
-                                }
-                            }
-                            Spacer(Modifier.height(12.dp))
-                            // Live interactive frosted preview showing real-time Haze blur over bright artwork stripes
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(62.dp)
-                                    .clip(RoundedCornerShape(16.dp)),
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .hazeSource(state = previewHaze)
-                                        .background(
-                                            Brush.horizontalGradient(
-                                                listOf(
-                                                    Color(0xFF00C2FF),
-                                                    Color(0xFF3E63FF),
-                                                    Color(0xFF9C42FF),
-                                                    Color(0xFFFF4D97),
-                                                )
-                                            )
-                                        )
-                                        .padding(horizontal = 16.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                ) {
-                                    Text("LyricSync", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
-                                    Text("♪ 1:24", color = Color.White.copy(alpha = 0.92f), fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.Center)
-                                        .fillMaxWidth(0.76f)
-                                        .height(40.dp)
-                                        .clip(RoundedCornerShape(50))
-                                        .liquidGlassBlur(
-                                            hazeState = previewHaze,
-                                            blurDp = settings.glassBlurLevel,
-                                            tintColor = Color(0xFF0E172E),
-                                            baseTintAlpha = 0.28f,
-                                        )
-                                        .background(GlassPalette.DockFill)
-                                        .liquidGlassGlint(topLeftAlpha = 0.34f, bottomRightAlpha = 0.14f)
-                                        .border(0.9.dp, GlassPalette.CardRim, RoundedCornerShape(50)),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = "Glass preview · ${settings.glassBlurLevel.roundToInt()} dp",
-                                        color = Color.White,
-                                        fontSize = 12.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.height(6.dp))
-                            Slider(
-                                value = settings.glassBlurLevel,
-                                onValueChange = { onUpdateSettings(settings.copy(glassBlurLevel = it)) },
-                                valueRange = 0f..40f,
-                                colors = SliderDefaults.colors(
-                                    thumbColor = Color.White,
-                                    activeTrackColor = GlassPalette.AccentCyan,
-                                    inactiveTrackColor = Color.White.copy(alpha = 0.20f),
-                                ),
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            Text(
-                                text = "Applies live to cards, buttons, top tabs, mini-player & bottom dock (real blur on Android 12+).",
-                                color = Color.White.copy(alpha = 0.50f),
-                                fontSize = 11.5.sp,
-                                lineHeight = 15.sp,
-                            )
                         }
                     }
                 }
@@ -598,14 +627,14 @@ fun SettingsScreen(
                                 checked = settings.autoPlayPreview,
                                 onCheckedChange = { onUpdateSettings(settings.copy(autoPlayPreview = it)) },
                             )
-                            HorizontalDivider(color = Color.White.copy(alpha = 0.09f))
+                            HorizontalDivider(color = mono.divider)
                             SettingSwitchRow(
                                 title = "Haptic feedback",
                                 subtitle = "Vibrate on tap, listen start, and song match",
                                 checked = settings.hapticFeedback,
                                 onCheckedChange = { onUpdateSettings(settings.copy(hapticFeedback = it)) },
                             )
-                            HorizontalDivider(color = Color.White.copy(alpha = 0.09f))
+                            HorizontalDivider(color = mono.divider)
                             val region = ChartRegion.all.firstOrNull { it.code == settings.chartCountryCode } ?: ChartRegion.all.first()
                             Row(
                                 modifier = Modifier
@@ -619,10 +648,10 @@ fun SettingsScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 Column {
-                                    Text("Charts region", color = Color.White, fontSize = 15.5.sp, fontWeight = FontWeight.Medium)
-                                    Text("Tap to cycle country", color = Color.White.copy(alpha = 0.52f), fontSize = 12.sp)
+                                    Text("Charts region", color = mono.fg, fontSize = 15.5.sp, fontWeight = FontWeight.Medium)
+                                    Text("Tap to cycle country", color = mono.fgMuted, fontSize = 12.sp)
                                 }
-                                Text("${region.flag} ${region.label}", color = GlassPalette.AccentCyan, fontWeight = FontWeight.SemiBold)
+                                Text("${region.flag} ${region.label}", color = mono.fg, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
@@ -642,11 +671,11 @@ fun SettingsScreen(
                                     .padding(16.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Icon(Icons.Rounded.DeleteSweep, null, tint = Color.White.copy(alpha = 0.72f))
+                                Icon(Icons.Rounded.DeleteSweep, null, tint = mono.fgSecondary)
                                 Spacer(Modifier.width(12.dp))
-                                Text("Clear lyrics cache", color = Color.White, fontSize = 15.5.sp, fontWeight = FontWeight.Medium)
+                                Text("Clear lyrics cache", color = mono.fg, fontSize = 15.5.sp, fontWeight = FontWeight.Medium)
                             }
-                            HorizontalDivider(color = Color.White.copy(alpha = 0.09f))
+                            HorizontalDivider(color = mono.divider)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -657,15 +686,15 @@ fun SettingsScreen(
                                     .padding(16.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Icon(Icons.Rounded.DeleteSweep, null, tint = ShazamColors.DangerRed)
+                                Icon(Icons.Rounded.DeleteSweep, null, tint = mono.fg)
                                 Spacer(Modifier.width(12.dp))
-                                Text("Clear history", color = ShazamColors.DangerRed, fontSize = 15.5.sp, fontWeight = FontWeight.Medium)
+                                Text("Clear history", color = mono.fg, fontSize = 15.5.sp, fontWeight = FontWeight.Medium)
                             }
                         }
                     }
                     if (statusNotice != null) {
                         Spacer(Modifier.height(8.dp))
-                        Text(statusNotice.orEmpty(), color = GlassPalette.LiveGreen, fontSize = 12.5.sp)
+                        Text(statusNotice.orEmpty(), color = mono.fgSecondary, fontSize = 12.5.sp)
                     }
                 }
 
@@ -677,14 +706,14 @@ fun SettingsScreen(
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                                 verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
-                                Text("LyricSync", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                Text("LyricSync", color = mono.fg, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                                 Text(
                                     "Version ${BuildConfig.VERSION_NAME}",
-                                    color = Color.White.copy(alpha = 0.65f),
+                                    color = mono.fgSecondary,
                                     fontSize = 13.sp,
                                 )
                             }
-                            HorizontalDivider(color = Color.White.copy(alpha = 0.09f))
+                            HorizontalDivider(color = mono.divider)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -694,7 +723,7 @@ fun SettingsScreen(
                             ) {
                                 if (isCheckingUpdate) {
                                     CircularProgressIndicator(
-                                        color = GlassPalette.AccentCyan,
+                                        color = mono.fg,
                                         strokeWidth = 2.dp,
                                         modifier = Modifier.size(20.dp),
                                     )
@@ -702,7 +731,7 @@ fun SettingsScreen(
                                     Icon(
                                         Icons.Rounded.SystemUpdate,
                                         contentDescription = "Check for updates",
-                                        tint = GlassPalette.AccentCyan,
+                                        tint = mono.fg,
                                         modifier = Modifier.size(22.dp),
                                     )
                                 }
@@ -710,23 +739,19 @@ fun SettingsScreen(
                                 Column(Modifier.weight(1f)) {
                                     Text(
                                         text = if (isCheckingUpdate) "Checking for updates…" else "Check for updates",
-                                        color = Color.White,
+                                        color = mono.fg,
                                         fontSize = 15.5.sp,
                                         fontWeight = FontWeight.SemiBold,
                                     )
                                     if (!updateStatusMessage.isNullOrBlank() && !isCheckingUpdate) {
                                         Text(
                                             text = updateStatusMessage,
-                                            color = if (updateStatusMessage.startsWith("Update available")) {
-                                                GlassPalette.LiveGreen
-                                            } else {
-                                                Color.White.copy(alpha = 0.58f)
-                                            },
+                                            color = mono.fgSecondary,
                                             fontSize = 12.sp,
                                         )
                                     }
                                 }
-                                Icon(Icons.Rounded.ChevronRight, null, tint = Color.White.copy(alpha = 0.45f))
+                                Icon(Icons.Rounded.ChevronRight, null, tint = mono.fgMuted)
                             }
                         }
                     }
@@ -754,23 +779,24 @@ private fun LanguagePickerDialog(
     onDismiss: () -> Unit,
     onSelect: (String) -> Unit,
 ) {
+    val mono = LocalMonoPalette.current
     Dialog(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(28.dp))
-                .background(Brush.verticalGradient(listOf(Color(0xE8242C47), Color(0xF214192A))))
-                .liquidGlassGlint(topLeftAlpha = 0.42f, bottomRightAlpha = 0.18f)
-                .border(1.1.dp, GlassPalette.CardRim, RoundedCornerShape(28.dp)),
+                .background(mono.dialogFillBrush)
+                .liquidGlassGlint(topLeftAlpha = 0.28f, bottomRightAlpha = 0.12f)
+                .border(1.dp, mono.cardRimBrush, RoundedCornerShape(28.dp)),
         ) {
             Text(
                 text = "Preferred Language",
-                color = Color.White,
+                color = mono.fg,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
             )
-            HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
+            HorizontalDivider(color = mono.divider)
             LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
                 items(LanguageOption.all, key = { it.code }) { lang ->
                     val selected = lang.code.equals(selectedCode, ignoreCase = true)
@@ -783,14 +809,14 @@ private fun LanguagePickerDialog(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Column {
-                            Text(lang.label, color = Color.White, fontSize = 15.5.sp, fontWeight = FontWeight.Medium)
-                            Text(lang.nativeName, color = Color.White.copy(alpha = 0.6f), fontSize = 12.5.sp)
+                            Text(lang.label, color = mono.fg, fontSize = 15.5.sp, fontWeight = FontWeight.Medium)
+                            Text(lang.nativeName, color = mono.fgSecondary, fontSize = 12.5.sp)
                         }
                         if (selected) {
-                            Icon(Icons.Rounded.Check, null, tint = GlassPalette.AccentCyan, modifier = Modifier.size(20.dp))
+                            Icon(Icons.Rounded.Check, null, tint = mono.fg, modifier = Modifier.size(20.dp))
                         }
                     }
-                    HorizontalDivider(color = Color.White.copy(alpha = 0.06f))
+                    HorizontalDivider(color = mono.divider)
                 }
             }
         }
@@ -799,9 +825,10 @@ private fun LanguagePickerDialog(
 
 @Composable
 private fun SectionLabel(text: String) {
+    val mono = LocalMonoPalette.current
     Text(
         text = text,
-        color = Color.White.copy(alpha = 0.5f),
+        color = mono.fgMuted,
         fontSize = 11.sp,
         fontWeight = FontWeight.Bold,
         letterSpacing = 0.9.sp,
@@ -817,6 +844,7 @@ private fun SettingSwitchRow(
     onCheckedChange: (Boolean) -> Unit,
     leadingIcon: androidx.compose.ui.graphics.vector.ImageVector? = null,
 ) {
+    val mono = LocalMonoPalette.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -825,21 +853,22 @@ private fun SettingSwitchRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (leadingIcon != null) {
-            Icon(leadingIcon, null, tint = GlassPalette.AccentCyan, modifier = Modifier.size(20.dp))
+            Icon(leadingIcon, null, tint = mono.fg, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(12.dp))
         }
         Column(Modifier.weight(1f).padding(end = 10.dp)) {
-            Text(title, color = Color.White, fontSize = 15.5.sp, fontWeight = FontWeight.Medium)
-            Text(subtitle, color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, lineHeight = 16.sp)
+            Text(title, color = mono.fg, fontSize = 15.5.sp, fontWeight = FontWeight.Medium)
+            Text(subtitle, color = mono.fgSecondary, fontSize = 12.sp, lineHeight = 16.sp)
         }
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White,
-                checkedTrackColor = GlassPalette.AccentBlue,
-                uncheckedThumbColor = Color.White,
-                uncheckedTrackColor = Color.White.copy(alpha = 0.22f),
+                checkedThumbColor = mono.fgInverted,
+                checkedTrackColor = mono.fg,
+                uncheckedThumbColor = mono.fg,
+                uncheckedTrackColor = mono.fg.copy(alpha = 0.16f),
+                uncheckedBorderColor = mono.fg.copy(alpha = 0.28f),
             ),
         )
     }

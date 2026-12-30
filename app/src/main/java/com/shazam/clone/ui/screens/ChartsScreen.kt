@@ -48,8 +48,8 @@ import com.shazam.clone.ui.components.AmbientGlassBackground
 import com.shazam.clone.ui.components.GlassCard
 import com.shazam.clone.ui.components.GlassCircleButton
 import com.shazam.clone.ui.components.GlassFloatingDock
-import com.shazam.clone.ui.components.GlassPalette
 import com.shazam.clone.ui.components.GlassPillButton
+import com.shazam.clone.ui.theme.LocalMonoPalette
 
 @Composable
 fun ChartsScreen(
@@ -63,12 +63,10 @@ fun ChartsScreen(
     onOpenTrack: (TrackItem) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val mono = LocalMonoPalette.current
     AmbientGlassBackground(
         modifier = modifier,
-        topGlowColor = Color(0xFF0078D8),
-        secondaryGlowColor = Color(0xFF6A3EE0),
-        accentGlowColor = Color(0xFF14B4FF),
-        intensity = 0.85f,
+        intensity = 0.9f,
         floatingOverlay = { dockHazeState ->
             GlassFloatingDock(
                 currentScreen = AppScreen.CHARTS,
@@ -95,7 +93,7 @@ fun ChartsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text("Top Charts", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp)
+                    Text("Top Charts", color = mono.fg, fontSize = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp)
                     GlassCircleButton(
                         icon = Icons.Rounded.Refresh,
                         contentDescription = "Refresh",
@@ -104,7 +102,7 @@ fun ChartsScreen(
                     )
                 }
 
-                // Glass region selector pills
+                // Monochrome glass region selector pills
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -120,7 +118,7 @@ fun ChartsScreen(
                         ) {
                             Text(
                                 text = "${region.flag} ${region.label}",
-                                color = if (selected) Color.Black else Color.White,
+                                color = if (selected) mono.activePillFg else mono.fg,
                                 fontSize = 12.5.sp,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                             )
@@ -130,11 +128,11 @@ fun ChartsScreen(
 
                 if (isLoading && charts.isEmpty()) {
                     Box(Modifier.fillMaxSize().padding(bottom = 90.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = GlassPalette.AccentCyan)
+                        CircularProgressIndicator(color = mono.fg)
                     }
                 } else if (charts.isEmpty()) {
                     Box(Modifier.fillMaxSize().padding(bottom = 90.dp), contentAlignment = Alignment.Center) {
-                        Text("Could not load charts. Tap refresh.", color = Color.White.copy(alpha = 0.7f))
+                        Text("Could not load charts. Tap refresh.", color = mono.fgSecondary)
                     }
                 } else {
                     LazyColumn(
@@ -148,7 +146,7 @@ fun ChartsScreen(
                                     .fillMaxWidth()
                                     .height(220.dp)
                                     .clip(RoundedCornerShape(26.dp))
-                                    .border(1.dp, GlassPalette.CardRim, RoundedCornerShape(26.dp))
+                                    .border(0.95.dp, mono.cardRimBrush, RoundedCornerShape(26.dp))
                                     .clickable { onOpenTrack(top) },
                             ) {
                                 AsyncImage(
@@ -162,7 +160,7 @@ fun ChartsScreen(
                                         .fillMaxSize()
                                         .background(
                                             Brush.verticalGradient(
-                                                listOf(Color.Black.copy(alpha = 0.06f), Color(0xDF060811))
+                                                listOf(Color.Black.copy(alpha = 0.08f), Color(0xE0000000))
                                             )
                                         ),
                                 )
@@ -174,10 +172,10 @@ fun ChartsScreen(
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(50))
-                                            .background(GlassPalette.ThemeGradient)
+                                            .background(Color.White)
                                             .padding(horizontal = 10.dp, vertical = 3.dp),
                                     ) {
-                                        Text("#1 TOP SONG", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                        Text("#1 TOP SONG", color = Color.Black, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                     }
                                     Spacer(Modifier.height(6.dp))
                                     Text(
@@ -202,7 +200,7 @@ fun ChartsScreen(
                                         .padding(18.dp)
                                         .size(44.dp)
                                         .clip(CircleShape)
-                                        .background(Color.White.copy(alpha = 0.94f)),
+                                        .background(Color.White),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(Icons.Rounded.PlayArrow, null, tint = Color.Black, modifier = Modifier.size(26.dp))
@@ -222,7 +220,7 @@ fun ChartsScreen(
                                 ) {
                                     Text(
                                         text = "${idx + 2}",
-                                        color = Color.White.copy(alpha = 0.6f),
+                                        color = mono.fgMuted,
                                         fontSize = 15.sp,
                                         fontWeight = FontWeight.Bold,
                                         modifier = Modifier.width(28.dp),
@@ -234,13 +232,13 @@ fun ChartsScreen(
                                         modifier = Modifier
                                             .size(50.dp)
                                             .clip(RoundedCornerShape(11.dp))
-                                            .background(Color.White.copy(alpha = 0.08f)),
+                                            .background(mono.fg.copy(alpha = 0.08f)),
                                     )
                                     Spacer(Modifier.width(12.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = track.title,
-                                            color = Color.White,
+                                            color = mono.fg,
                                             fontSize = 15.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             maxLines = 1,
@@ -248,7 +246,7 @@ fun ChartsScreen(
                                         )
                                         Text(
                                             text = track.artist,
-                                            color = Color.White.copy(alpha = 0.7f),
+                                            color = mono.fgSecondary,
                                             fontSize = 12.5.sp,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
@@ -257,7 +255,7 @@ fun ChartsScreen(
                                     if (track.genre.isNotBlank()) {
                                         Text(
                                             text = track.genre,
-                                            color = Color.White.copy(alpha = 0.42f),
+                                            color = mono.fgMuted,
                                             fontSize = 11.sp,
                                             modifier = Modifier.padding(start = 6.dp),
                                         )

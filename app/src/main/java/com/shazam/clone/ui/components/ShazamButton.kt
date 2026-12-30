@@ -33,13 +33,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.shazam.clone.R
 import com.shazam.clone.model.ListeningState
+import com.shazam.clone.ui.theme.LocalMonoPalette
 
 /**
- * Exact Screenshot 4 jewel-like Liquid Glass LyricSync button:
- * - Double thick concentric translucent glass rings
- * - Glossy sky-cyan -> electric blue -> periwinkle violet sphere
- * - Curved luminous top dome highlight + bottom violet inner glow
- * - Crisp white LyricSync logo floating centered inside
+ * Full Black & White monochrome Liquid Glass LyricSync button:
+ * - Concentric frosted monochrome glass rings
+ * - Jet-black obsidian glossy sphere with curved specular dome highlight
+ * - Crisp white LyricSync logo centered inside (high contrast in both Light and Dark themes)
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -51,6 +51,7 @@ fun ShazamButton(
     modifier: Modifier = Modifier,
     buttonSize: Dp = 208.dp,
 ) {
+    val mono = LocalMonoPalette.current
     val isActive = listeningState == ListeningState.LISTENING ||
         listeningState == ListeningState.SEARCHING ||
         listeningState == ListeningState.EXPANDING
@@ -128,14 +129,15 @@ fun ShazamButton(
         Canvas(modifier = Modifier.fillMaxSize()) {
             val center = Offset(size.width / 2f, size.height / 2f)
             val baseRadius = buttonSize.toPx() / 2f
+            val ringInk = mono.fg
 
-            // Ambient soft sphere halo
+            // Ambient soft monochrome halo
             val haloRadius = baseRadius * (if (isActive) 1.88f + ampBoost * 0.25f else 1.56f)
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        Color(0x5539B8FF),
-                        Color(0x285B5CFF),
+                        ringInk.copy(alpha = if (mono.isDark) 0.16f else 0.12f),
+                        ringInk.copy(alpha = if (mono.isDark) 0.06f else 0.04f),
                         Color.Transparent,
                     ),
                     center = center,
@@ -145,55 +147,52 @@ fun ShazamButton(
                 center = center,
             )
 
-            // Double thick concentric translucent Liquid Glass rings (exact Screenshot 4!)
+            // Double concentric frosted monochrome glass rings
             val innerRingR = baseRadius * 1.13f
             val outerRingR = baseRadius * 1.30f
 
-            // Inner ring cushion + crisp specular edge
             drawCircle(
-                color = Color(0x18FFFFFF),
+                color = ringInk.copy(alpha = 0.09f),
                 radius = innerRingR,
                 center = center,
                 style = Stroke(width = baseRadius * 0.11f),
             )
             drawCircle(
                 brush = Brush.linearGradient(
-                    colors = listOf(Color(0x6EFFFFFF), Color(0x1CFFFFFF), Color(0x4CFFFFFF)),
+                    colors = listOf(ringInk.copy(alpha = 0.42f), ringInk.copy(alpha = 0.10f), ringInk.copy(alpha = 0.30f)),
                     start = Offset(center.x - innerRingR, center.y - innerRingR),
                     end = Offset(center.x + innerRingR, center.y + innerRingR),
                 ),
                 radius = innerRingR + baseRadius * 0.055f,
                 center = center,
-                style = Stroke(width = 2.2f),
+                style = Stroke(width = 2.0f),
             )
 
-            // Outer thick glass halo ring
             drawCircle(
-                color = Color(0x12FFFFFF),
+                color = ringInk.copy(alpha = 0.06f),
                 radius = outerRingR,
                 center = center,
                 style = Stroke(width = baseRadius * 0.09f),
             )
             drawCircle(
                 brush = Brush.linearGradient(
-                    colors = listOf(Color(0x52FFFFFF), Color(0x12FFFFFF), Color(0x38FFFFFF)),
+                    colors = listOf(ringInk.copy(alpha = 0.30f), ringInk.copy(alpha = 0.07f), ringInk.copy(alpha = 0.22f)),
                     start = Offset(center.x - outerRingR, center.y - outerRingR),
                     end = Offset(center.x + outerRingR, center.y + outerRingR),
                 ),
                 radius = outerRingR + baseRadius * 0.045f,
                 center = center,
-                style = Stroke(width = 1.8f),
+                style = Stroke(width = 1.6f),
             )
 
-            // Reactive expanding listening waves when actively listening
+            // Reactive expanding monochrome listening waves
             if (isActive) {
                 listOf(ripple1, ripple2, ripple3).forEachIndexed { idx, rawT ->
                     val t = rawT % 1f
                     val r = baseRadius + t * baseRadius * (1.0f + ampBoost * 0.25f)
                     val alpha = (1f - t) * (0.58f + ampBoost * 0.25f)
-                    val ringColor = if (idx % 2 == 0) GlassPalette.AccentCyan else GlassPalette.AccentViolet
                     drawCircle(
-                        color = ringColor.copy(alpha = alpha * 0.55f),
+                        color = ringInk.copy(alpha = alpha * (if (idx % 2 == 0) 0.6f else 0.4f)),
                         radius = r,
                         center = center,
                         style = Stroke(width = 3f + (1f - t) * 4f),
@@ -202,7 +201,7 @@ fun ShazamButton(
             }
         }
 
-        // Jewel-like curved theme-color orb matching Screenshot 4
+        // Sleek glossy obsidian monochrome sphere with crisp white LyricSync mark
         Box(
             modifier = Modifier
                 .size(buttonSize)
@@ -219,42 +218,42 @@ fun ShazamButton(
                 val center = Offset(size.width / 2f, size.height / 2f)
                 val r = size.minDimension / 2f
 
-                // Main cyan -> electric blue -> periwinkle violet gradient body
+                // Rich monochrome charcoal-to-black sphere body
                 drawCircle(
                     brush = Brush.linearGradient(
                         colors = listOf(
-                            Color(0xFF42DCFF),
-                            Color(0xFF28A4FF),
-                            Color(0xFF427AFF),
-                            Color(0xFF7B6BFF),
+                            Color(0xFF3F3F46),
+                            Color(0xFF1C1C1F),
+                            Color(0xFF0A0A0C),
+                            Color(0xFF000000),
                         ),
-                        start = Offset(size.width * 0.12f, size.height * 0.08f),
-                        end = Offset(size.width * 0.9f, size.height * 0.95f),
+                        start = Offset(size.width * 0.14f, size.height * 0.08f),
+                        end = Offset(size.width * 0.88f, size.height * 0.94f),
                     ),
                     radius = r,
                     center = center,
                 )
 
-                // Soft glowing bottom-right violet bounce inside the sphere
+                // Soft silver bottom-right rim reflection
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            Color(0x889984FF),
+                            Color(0x40FFFFFF),
                             Color.Transparent,
                         ),
-                        center = Offset(center.x + r * 0.35f, center.y + r * 0.45f),
+                        center = Offset(center.x + r * 0.35f, center.y + r * 0.48f),
                         radius = r * 0.85f,
                     ),
                     radius = r * 0.98f,
                     center = center,
                 )
 
-                // Curved glossy top dome reflection (signature Liquid Glass sphere!)
+                // Curved glossy top dome reflection
                 drawOval(
                     brush = Brush.verticalGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = 0.56f),
-                            Color.White.copy(alpha = 0.14f),
+                            Color.White.copy(alpha = 0.42f),
+                            Color.White.copy(alpha = 0.10f),
                             Color.Transparent,
                         ),
                         startY = center.y - r * 0.92f,
@@ -264,25 +263,24 @@ fun ShazamButton(
                     size = androidx.compose.ui.geometry.Size(r * 1.44f, r * 0.88f),
                 )
 
-                // Bright thick specular glass rim around the sphere
+                // Crisp specular glass rim
                 drawCircle(
                     brush = Brush.linearGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = 0.92f),
-                            Color(0x66A8EEFF),
-                            Color(0x33776BFF),
-                            Color.White.copy(alpha = 0.78f),
+                            Color.White.copy(alpha = 0.85f),
+                            Color.White.copy(alpha = 0.25f),
+                            Color.White.copy(alpha = 0.12f),
+                            Color.White.copy(alpha = 0.65f),
                         ),
                         start = Offset(0f, 0f),
                         end = Offset(size.width, size.height),
                     ),
                     radius = r - 2.5f,
                     center = center,
-                    style = Stroke(width = if (isActive) 6.5f else 5f),
+                    style = Stroke(width = if (isActive) 6.0f else 4.5f),
                 )
             }
 
-            // Crisp luminous white LyricSync logo mark
             Image(
                 painter = painterResource(id = R.drawable.lyricsync_logo_white),
                 contentDescription = "LyricSync",

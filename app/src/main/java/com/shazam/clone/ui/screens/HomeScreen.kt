@@ -28,8 +28,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -40,18 +38,11 @@ import com.shazam.clone.ui.AppScreen
 import com.shazam.clone.ui.components.AmbientGlassBackground
 import com.shazam.clone.ui.components.GlassCircleButton
 import com.shazam.clone.ui.components.GlassFloatingDock
-import com.shazam.clone.ui.components.GlassPalette
 import com.shazam.clone.ui.components.GlassPillButton
 import com.shazam.clone.ui.components.MiniTrackGlassBar
 import com.shazam.clone.ui.components.ShazamButton
+import com.shazam.clone.ui.theme.LocalMonoPalette
 
-/**
- * Home Screen:
- * - Top-left pill: Long Sync (moved here; Lyrics sources moved to Settings!)
- * - Top-right circle: Settings (houses Lyrics sources, Long Sync, Auto Sync, Pop-Up Tile)
- * - Tap orb: single listen (or continuous-until-match when Long Sync is enabled)
- * - Tap & hold orb: toggles continuous background Auto Sync (shows songs in notification!)
- */
 @Composable
 fun HomeScreen(
     listeningState: ListeningState,
@@ -74,16 +65,14 @@ fun HomeScreen(
     onToggleMiniPlay: (TrackItem) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val mono = LocalMonoPalette.current
     val isListening = listeningState == ListeningState.LISTENING ||
         listeningState == ListeningState.SEARCHING ||
         listeningState == ListeningState.EXPANDING
 
     AmbientGlassBackground(
         modifier = modifier,
-        topGlowColor = if (isListening || autoSyncRunning) Color(0xFF1476E8) else Color(0xFF0E3E8F),
-        secondaryGlowColor = Color(0xFF282B78),
-        accentGlowColor = Color(0xFF0E55A0),
-        intensity = if (isListening || autoSyncRunning) 1.3f else 1.0f,
+        intensity = if (isListening || autoSyncRunning) 1.25f else 1.0f,
         floatingOverlay = { dockHazeState ->
             Column(
                 modifier = Modifier
@@ -121,7 +110,7 @@ fun HomeScreen(
                 .padding(bottom = if (miniTrack != null) 144.dp else 88.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // Top bar: Long Sync pill (replaces Sources) left • optional Auto Sync live indicator • Settings right
+            // Top bar: Long Sync pill left • optional Auto Sync pill • Settings right
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -130,24 +119,19 @@ fun HomeScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 GlassPillButton(
-                    fillOverride = if (longSyncEnabled) {
-                        Brush.verticalGradient(listOf(Color(0x6642D6FF), Color(0x442186FF)))
-                    } else null,
-                    rimOverride = if (longSyncEnabled) {
-                        Brush.linearGradient(listOf(Color(0xEE98EEFF), Color(0xAA42D6FF), Color(0xCC98EEFF)))
-                    } else null,
+                    active = longSyncEnabled,
                     onClick = onToggleLongSync,
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Hearing,
                         contentDescription = "Long Sync",
-                        tint = if (longSyncEnabled) Color(0xFFB3F1FF) else GlassPalette.AccentCyan,
+                        tint = if (longSyncEnabled) mono.activePillFg else mono.fg,
                         modifier = Modifier.size(16.dp),
                     )
                     Spacer(Modifier.width(7.dp))
                     Text(
                         text = if (longSyncEnabled) "Long Sync · ON" else "Long Sync",
-                        color = Color.White,
+                        color = if (longSyncEnabled) mono.activePillFg else mono.fg,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -155,13 +139,12 @@ fun HomeScreen(
 
                 if (autoSyncRunning) {
                     GlassPillButton(
-                        fillOverride = GlassPalette.ResyncGreenFill,
-                        rimOverride = Brush.linearGradient(listOf(Color(0xEE98FFC9), Color(0xAA4BE88B))),
+                        active = true,
                         onClick = onLongPressShazam,
                     ) {
-                        Icon(Icons.Rounded.AutoAwesome, null, tint = Color(0xFF9BFFCB), modifier = Modifier.size(14.dp))
+                        Icon(Icons.Rounded.AutoAwesome, null, tint = mono.activePillFg, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(5.dp))
-                        Text("Auto Sync", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text("Auto Sync", color = mono.activePillFg, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
 
@@ -193,7 +176,7 @@ fun HomeScreen(
                             state == ListeningState.ERROR -> "Couldn't Listen"
                             else -> text.ifBlank { "Listening for music" }
                         },
-                        color = Color.White,
+                        color = mono.fg,
                         fontSize = 31.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = (-0.5).sp,
@@ -213,7 +196,7 @@ fun HomeScreen(
                             state == ListeningState.MATCHED -> "Matched! Syncing live lyrics..."
                             else -> ""
                         },
-                        color = Color.White.copy(alpha = 0.65f),
+                        color = mono.fgSecondary,
                         fontSize = 14.sp,
                         textAlign = TextAlign.Center,
                         lineHeight = 19.sp,
@@ -235,16 +218,16 @@ fun HomeScreen(
                 when {
                     isListening -> {
                         GlassPillButton(onClick = onCancelListening) {
-                            Icon(Icons.Rounded.Close, "Cancel", tint = Color.White, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Rounded.Close, "Cancel", tint = mono.fg, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Cancel", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Cancel", color = mono.fg, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                     autoSyncRunning -> {
                         GlassPillButton(onClick = onLongPressShazam) {
-                            Icon(Icons.Rounded.GraphicEq, null, tint = GlassPalette.LiveGreen, modifier = Modifier.size(15.dp))
+                            Icon(Icons.Rounded.GraphicEq, null, tint = mono.fg, modifier = Modifier.size(15.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Stop Auto Sync", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Stop Auto Sync", color = mono.fg, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }

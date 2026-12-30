@@ -62,12 +62,13 @@ class MainActivity : ComponentActivity() {
         handleIncomingIntent(intent)
 
         setContent {
-            ShazamTheme {
-                val state by viewModel.uiState.collectAsState()
-                val playback by viewModel.previewPlayer.state.collectAsState()
-                val autoSyncRunning by AutoSyncService.isRunning.collectAsState()
-                val hasOverlay by hasOverlayPermissionState
-                var pendingAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+            val state by viewModel.uiState.collectAsState()
+            val playback by viewModel.previewPlayer.state.collectAsState()
+            val autoSyncRunning by AutoSyncService.isRunning.collectAsState()
+            val hasOverlay by hasOverlayPermissionState
+            var pendingAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+
+            ShazamTheme(themeMode = state.settings.themeMode) {
 
                 val micPermissionLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.RequestPermission()

@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
 import com.shazam.clone.model.TrackItem
+import com.shazam.clone.ui.theme.LocalMonoPalette
 import com.shazam.clone.ui.theme.ShazamColors
 
 @Composable
@@ -51,21 +52,14 @@ fun ShareCardDialog(
     val clipboard = LocalClipboardManager.current
 
     Dialog(onDismissRequest = onDismiss) {
+        val mono = LocalMonoPalette.current
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(28.dp))
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color(0xE620345E),
-                            Color(0xEE131B32),
-                            Color(0xF60B0F1E),
-                        )
-                    )
-                )
-                .liquidGlassGlint(topLeftAlpha = 0.44f, bottomRightAlpha = 0.18f)
-                .border(1.1.dp, GlassPalette.CardRim, RoundedCornerShape(28.dp))
+                .background(mono.dialogFillBrush)
+                .liquidGlassGlint(topLeftAlpha = 0.28f, bottomRightAlpha = 0.12f)
+                .border(1.dp, mono.cardRimBrush, RoundedCornerShape(28.dp))
                 .padding(20.dp),
         ) {
             Row(
@@ -80,10 +74,10 @@ fun ShareCardDialog(
                         modifier = Modifier.size(26.dp),
                     )
                     Spacer(Modifier.width(8.dp))
-                    Text("LyricSync", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text("LyricSync", color = LocalMonoPalette.current.fg, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 }
                 IconButton(onClick = onDismiss, modifier = Modifier.size(30.dp)) {
-                    Icon(Icons.Rounded.Close, "Close", tint = Color.White.copy(alpha = 0.8f))
+                    Icon(Icons.Rounded.Close, "Close", tint = LocalMonoPalette.current.fg.copy(alpha = 0.8f))
                 }
             }
 
@@ -97,13 +91,13 @@ fun ShareCardDialog(
                     .fillMaxWidth()
                     .height(230.dp)
                     .clip(RoundedCornerShape(18.dp))
-                    .background(Color.White.copy(alpha = 0.08f)),
+                    .background(LocalMonoPalette.current.fg.copy(alpha = 0.08f)),
             )
 
             Spacer(Modifier.height(16.dp))
             Text(
                 text = track.title,
-                color = Color.White,
+                color = LocalMonoPalette.current.fg,
                 fontSize = 21.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 2,
@@ -112,7 +106,7 @@ fun ShareCardDialog(
             Spacer(Modifier.height(4.dp))
             Text(
                 text = track.artist,
-                color = Color.White.copy(alpha = 0.72f),
+                color = LocalMonoPalette.current.fg.copy(alpha = 0.72f),
                 fontSize = 15.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -124,12 +118,12 @@ fun ShareCardDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
-                        .background(Color.White.copy(alpha = 0.09f))
+                        .background(LocalMonoPalette.current.fg.copy(alpha = 0.09f))
                         .padding(12.dp),
                 ) {
                     Text(
                         text = "\"${lyricsSnippet.lines().take(2).joinToString(" / ")}\"",
-                        color = Color.White.copy(alpha = 0.92f),
+                        color = LocalMonoPalette.current.fg.copy(alpha = 0.92f),
                         fontSize = 13.5.sp,
                         fontWeight = FontWeight.Medium,
                         maxLines = 3,
@@ -168,16 +162,16 @@ fun ShareCardDialog(
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.Rounded.Share, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Rounded.Share, null, tint = LocalMonoPalette.current.fg, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Share", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                    Text("Share", color = LocalMonoPalette.current.fg, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                 }
                 if (!lyricsSnippet.isNullOrBlank()) {
                     Row(
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(50))
-                            .background(Color.White.copy(alpha = 0.14f))
+                            .background(LocalMonoPalette.current.fg.copy(alpha = 0.14f))
                             .clickable {
                                 clipboard.setText(AnnotatedString(lyricsSnippet))
                                 onDismiss()
@@ -186,9 +180,9 @@ fun ShareCardDialog(
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Rounded.ContentCopy, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Rounded.ContentCopy, null, tint = LocalMonoPalette.current.fg, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Copy Lyrics", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        Text("Copy Lyrics", color = LocalMonoPalette.current.fg, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                     }
                 }
             }

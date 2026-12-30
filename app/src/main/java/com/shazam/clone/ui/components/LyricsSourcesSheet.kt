@@ -48,6 +48,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
 import com.shazam.clone.model.LyricsSourceConfig
+import com.shazam.clone.ui.theme.LocalMonoPalette
 import kotlin.math.roundToInt
 
 /**
@@ -79,24 +80,17 @@ fun LyricsSourcesDialog(
         },
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
+        val mono = LocalMonoPalette.current
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp)
                 .clip(RoundedCornerShape(28.dp))
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color(0xE828314D),
-                            Color(0xF0151A2B),
-                            Color(0xF60C101C),
-                        )
-                    )
-                )
-                .liquidGlassGlint(topLeftAlpha = 0.42f, bottomRightAlpha = 0.18f)
+                .background(mono.dialogFillBrush)
+                .liquidGlassGlint(topLeftAlpha = 0.28f, bottomRightAlpha = 0.12f)
                 .border(
-                    width = 1.1.dp,
-                    brush = GlassPalette.CardRim,
+                    width = 1.dp,
+                    brush = mono.cardRimBrush,
                     shape = RoundedCornerShape(28.dp),
                 ),
         ) {
@@ -110,7 +104,7 @@ fun LyricsSourcesDialog(
                 ) {
                     Text(
                         text = "Lyrics sources",
-                        color = Color.White,
+                        color = LocalMonoPalette.current.fg,
                         fontSize = 19.sp,
                         fontWeight = FontWeight.SemiBold,
                         textAlign = TextAlign.Center,
@@ -118,14 +112,14 @@ fun LyricsSourcesDialog(
                     Spacer(Modifier.height(8.dp))
                     Text(
                         text = "Sources are tried in this order. Drag to reorder them. The first source with lyrics wins unless syllable lyrics are prioritized.",
-                        color = Color.White.copy(alpha = 0.85f),
+                        color = LocalMonoPalette.current.fg.copy(alpha = 0.85f),
                         fontSize = 13.sp,
                         lineHeight = 18.sp,
                         textAlign = TextAlign.Center,
                     )
                 }
 
-                HorizontalDivider(color = Color.White.copy(alpha = 0.10f), thickness = 0.8.dp)
+                HorizontalDivider(color = LocalMonoPalette.current.fg.copy(alpha = 0.10f), thickness = 0.8.dp)
 
                 // Reorderable list of all 11 lyrics sources
                 LazyColumn(
@@ -212,13 +206,13 @@ fun LyricsSourcesDialog(
                                             Modifier
                                                 .width(16.dp)
                                                 .height(1.8.dp)
-                                                .background(Color.White.copy(alpha = 0.55f), RoundedCornerShape(1.dp))
+                                                .background(LocalMonoPalette.current.fg.copy(alpha = 0.55f), RoundedCornerShape(1.dp))
                                         )
                                         Box(
                                             Modifier
                                                 .width(16.dp)
                                                 .height(1.8.dp)
-                                                .background(Color.White.copy(alpha = 0.55f), RoundedCornerShape(1.dp))
+                                                .background(LocalMonoPalette.current.fg.copy(alpha = 0.55f), RoundedCornerShape(1.dp))
                                         )
                                     }
                                 }
@@ -230,14 +224,14 @@ fun LyricsSourcesDialog(
                                 ) {
                                     Text(
                                         text = item.source.displayName,
-                                        color = if (item.enabled) Color.White else Color.White.copy(alpha = 0.45f),
+                                        color = if (item.enabled) Color.White else LocalMonoPalette.current.fg.copy(alpha = 0.45f),
                                         fontSize = 15.5.sp,
                                         fontWeight = FontWeight.Medium,
                                     )
                                     Spacer(Modifier.height(2.dp))
                                     Text(
                                         text = item.source.subtitle,
-                                        color = if (item.enabled) Color.White.copy(alpha = 0.62f) else Color.White.copy(alpha = 0.32f),
+                                        color = if (item.enabled) LocalMonoPalette.current.fg.copy(alpha = 0.62f) else LocalMonoPalette.current.fg.copy(alpha = 0.32f),
                                         fontSize = 12.5.sp,
                                         lineHeight = 16.sp,
                                     )
@@ -247,7 +241,7 @@ fun LyricsSourcesDialog(
                                     Icon(
                                         imageVector = Icons.Rounded.Check,
                                         contentDescription = "Enabled",
-                                        tint = Color.White,
+                                        tint = LocalMonoPalette.current.fg,
                                         modifier = Modifier.size(20.dp),
                                     )
                                 } else {
@@ -257,7 +251,7 @@ fun LyricsSourcesDialog(
                             if (index < sources.lastIndex) {
                                 HorizontalDivider(
                                     modifier = Modifier.padding(start = 18.dp),
-                                    color = Color.White.copy(alpha = 0.08f),
+                                    color = LocalMonoPalette.current.fg.copy(alpha = 0.08f),
                                     thickness = 0.7.dp,
                                 )
                             }
@@ -265,7 +259,7 @@ fun LyricsSourcesDialog(
                     }
                 }
 
-                HorizontalDivider(color = Color.White.copy(alpha = 0.14f), thickness = 0.8.dp)
+                HorizontalDivider(color = LocalMonoPalette.current.fg.copy(alpha = 0.14f), thickness = 0.8.dp)
 
                 // Prioritize syllable lyrics row
                 Row(
@@ -278,14 +272,14 @@ fun LyricsSourcesDialog(
                     Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                         Text(
                             text = "Prioritize syllable lyrics",
-                            color = Color.White,
+                            color = LocalMonoPalette.current.fg,
                             fontSize = 15.5.sp,
                             fontWeight = FontWeight.Medium,
                         )
                         Spacer(Modifier.height(2.dp))
                         Text(
                             text = "Keep searching past a line-synced match for word-by-word lyrics",
-                            color = Color.White.copy(alpha = 0.62f),
+                            color = LocalMonoPalette.current.fg.copy(alpha = 0.62f),
                             fontSize = 12.5.sp,
                             lineHeight = 16.sp,
                         )
@@ -294,7 +288,7 @@ fun LyricsSourcesDialog(
                         Icon(
                             imageVector = Icons.Rounded.Check,
                             contentDescription = "Prioritized",
-                            tint = Color.White,
+                            tint = LocalMonoPalette.current.fg,
                             modifier = Modifier.size(20.dp),
                         )
                     } else {
@@ -302,7 +296,7 @@ fun LyricsSourcesDialog(
                     }
                 }
 
-                HorizontalDivider(color = Color.White.copy(alpha = 0.12f), thickness = 0.8.dp)
+                HorizontalDivider(color = LocalMonoPalette.current.fg.copy(alpha = 0.12f), thickness = 0.8.dp)
 
                 // Reset to default
                 Box(
@@ -317,13 +311,13 @@ fun LyricsSourcesDialog(
                 ) {
                     Text(
                         text = "Reset to default",
-                        color = Color.White,
+                        color = LocalMonoPalette.current.fg,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Medium,
                     )
                 }
 
-                HorizontalDivider(color = Color.White.copy(alpha = 0.12f), thickness = 0.8.dp)
+                HorizontalDivider(color = LocalMonoPalette.current.fg.copy(alpha = 0.12f), thickness = 0.8.dp)
 
                 // Done
                 Box(
@@ -338,7 +332,7 @@ fun LyricsSourcesDialog(
                 ) {
                     Text(
                         text = "Done",
-                        color = Color.White,
+                        color = LocalMonoPalette.current.fg,
                         fontSize = 16.5.sp,
                         fontWeight = FontWeight.SemiBold,
                     )

@@ -2,6 +2,7 @@ package com.shazam.clone.data
 
 import android.content.Context
 import com.shazam.clone.model.AppSettings
+import com.shazam.clone.model.AppThemeMode
 import com.shazam.clone.model.LyricLine
 import com.shazam.clone.model.LyricTimingType
 import com.shazam.clone.model.LyricWord
@@ -44,6 +45,7 @@ class Storage(context: Context) {
             popupCompactLyrics = prefs.getBoolean(KEY_POPUP_COMPACT, false),
             popupSafeZone = prefs.getBoolean(KEY_POPUP_SAFE_ZONE, true),
             glassBlurLevel = prefs.getFloat(KEY_GLASS_BLUR, 24f).coerceIn(0f, 40f),
+            themeMode = AppThemeMode.fromId(prefs.getString(KEY_THEME_MODE, AppThemeMode.SYSTEM.id).orEmpty()),
         )
     }
 
@@ -77,6 +79,7 @@ class Storage(context: Context) {
             .putBoolean(KEY_POPUP_COMPACT, settings.popupCompactLyrics)
             .putBoolean(KEY_POPUP_SAFE_ZONE, settings.popupSafeZone)
             .putFloat(KEY_GLASS_BLUR, settings.glassBlurLevel.coerceIn(0f, 40f))
+            .putString(KEY_THEME_MODE, settings.themeMode.id)
             .apply()
     }
 
@@ -381,6 +384,7 @@ class Storage(context: Context) {
         private const val KEY_POPUP_COMPACT = "popup_compact_lyrics"
         private const val KEY_POPUP_SAFE_ZONE = "popup_safe_zone"
         private const val KEY_GLASS_BLUR = "glass_blur_level"
+        private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_HISTORY = "shazam_history"
         private const val KEY_RECENT_SEARCHES = "recent_searches"
         private const val KEY_FOLLOWED_ARTISTS = "followed_artists"

@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.shazam.clone.ui.theme.LocalMonoPalette
 import com.shazam.clone.model.SongInfoData
 import com.shazam.clone.model.TrackItem
 import java.net.URLEncoder
@@ -133,13 +134,13 @@ fun SongInfoView(
             ) {
                 Text(
                     text = "Artist",
-                    color = Color.White,
+                    color = LocalMonoPalette.current.fg,
                     fontSize = 19.sp,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
                     text = "Tap to view profile",
-                    color = Color.White.copy(alpha = 0.72f),
+                    color = LocalMonoPalette.current.fg.copy(alpha = 0.72f),
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.Medium,
                 )
@@ -164,15 +165,15 @@ fun SongInfoView(
                                 .clip(CircleShape)
                                 .background(
                                     Brush.linearGradient(
-                                        listOf(Color(0xFF2B4162), Color(0xFF12100E))
+                                        listOf(Color(0xFF27272A), Color(0xFF09090B))
                                     )
                                 )
-                                .border(2.dp, Color.White.copy(alpha = 0.58f), CircleShape),
+                                .border(2.dp, LocalMonoPalette.current.fg.copy(alpha = 0.58f), CircleShape),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 text = initials,
-                                color = Color.White.copy(alpha = 0.85f),
+                                color = LocalMonoPalette.current.fg.copy(alpha = 0.85f),
                                 fontSize = 20.sp,
                                 fontWeight = FontWeight.Bold,
                             )
@@ -196,7 +197,7 @@ fun SongInfoView(
                             ) {
                                 Text(
                                     text = artistDisplayName,
-                                    color = Color.White,
+                                    color = LocalMonoPalette.current.fg,
                                     fontSize = 18.5.sp,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
@@ -207,7 +208,7 @@ fun SongInfoView(
                                     Icon(
                                         imageVector = Icons.Rounded.Verified,
                                         contentDescription = "Verified",
-                                        tint = Color(0xFF7DD3FC),
+                                        tint = LocalMonoPalette.current.fg,
                                         modifier = Modifier.size(16.dp),
                                     )
                                 }
@@ -224,7 +225,7 @@ fun SongInfoView(
                                     isLoading -> "Loading artist profile…"
                                     else -> "View full profile, gallery & links"
                                 },
-                                color = Color.White.copy(alpha = 0.78f),
+                                color = LocalMonoPalette.current.fg.copy(alpha = 0.78f),
                                 fontSize = 12.5.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -234,7 +235,7 @@ fun SongInfoView(
                         Icon(
                             imageVector = Icons.Rounded.ChevronRight,
                             contentDescription = "Open artist profile",
-                            tint = Color.White.copy(alpha = 0.85f),
+                            tint = LocalMonoPalette.current.fg.copy(alpha = 0.85f),
                             modifier = Modifier.size(22.dp),
                         )
                     }
@@ -255,7 +256,7 @@ fun SongInfoView(
                                 ) {
                                     Text(
                                         text = g,
-                                        color = Color.White,
+                                        color = LocalMonoPalette.current.fg,
                                         fontSize = 11.5.sp,
                                         fontWeight = FontWeight.Medium,
                                     )
@@ -268,7 +269,7 @@ fun SongInfoView(
                     if (bio.isNotBlank()) {
                         Text(
                             text = bio,
-                            color = Color.White.copy(alpha = 0.86f),
+                            color = LocalMonoPalette.current.fg.copy(alpha = 0.86f),
                             fontSize = 13.sp,
                             lineHeight = 19.sp,
                             maxLines = 2,
@@ -277,7 +278,7 @@ fun SongInfoView(
                     } else if (isLoading) {
                         Text(
                             text = "Fetching artist bio from Wikipedia…",
-                            color = Color.White.copy(alpha = 0.58f),
+                            color = LocalMonoPalette.current.fg.copy(alpha = 0.58f),
                             fontSize = 12.5.sp,
                         )
                     }
@@ -289,7 +290,7 @@ fun SongInfoView(
         item(key = "open_in_pills") {
             Text(
                 "Open In",
-                color = Color.White,
+                color = LocalMonoPalette.current.fg,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(start = 6.dp, bottom = 10.dp),
@@ -301,9 +302,9 @@ fun SongInfoView(
             ) {
                 InfoStreamPill(
                     label = "Apple Music",
-                    fillColor = Color(0x669E3B5A),
-                    borderTop = Color(0xDDFF9CB8),
-                    borderBottom = Color(0x99E05279),
+                    fillColor = LocalMonoPalette.current.glassTint.copy(alpha = 0.35f),
+                    borderTop = LocalMonoPalette.current.fg.copy(alpha = 0.48f),
+                    borderBottom = LocalMonoPalette.current.fg.copy(alpha = 0.22f),
                     modifier = Modifier.weight(1f),
                 ) {
                     val url = track.appleMusicUrl.ifBlank { "https://music.apple.com/search?term=$q" }
@@ -311,18 +312,18 @@ fun SongInfoView(
                 }
                 InfoStreamPill(
                     label = "Spotify",
-                    fillColor = Color(0x66218B54),
-                    borderTop = Color(0xDD84FFB8),
-                    borderBottom = Color(0x992FD472),
+                    fillColor = LocalMonoPalette.current.glassTint.copy(alpha = 0.35f),
+                    borderTop = LocalMonoPalette.current.fg.copy(alpha = 0.48f),
+                    borderBottom = LocalMonoPalette.current.fg.copy(alpha = 0.22f),
                     modifier = Modifier.weight(1f),
                 ) {
                     runCatching { uriHandler.openUri("https://open.spotify.com/search/$q") }
                 }
                 InfoStreamPill(
                     label = "YouTube",
-                    fillColor = Color(0x669C2436),
-                    borderTop = Color(0xDDFF8A9A),
-                    borderBottom = Color(0x99E64258),
+                    fillColor = LocalMonoPalette.current.glassTint.copy(alpha = 0.35f),
+                    borderTop = LocalMonoPalette.current.fg.copy(alpha = 0.48f),
+                    borderBottom = LocalMonoPalette.current.fg.copy(alpha = 0.22f),
                     modifier = Modifier.weight(1f),
                 ) {
                     runCatching { uriHandler.openUri("https://music.youtube.com/search?q=$q") }
@@ -341,7 +342,7 @@ fun SongInfoView(
             ) {
                 Text(
                     text = "Track Information",
-                    color = Color.White,
+                    color = LocalMonoPalette.current.fg,
                     fontSize = 19.sp,
                     fontWeight = FontWeight.Bold,
                 )
@@ -374,7 +375,7 @@ fun SongInfoView(
                         ) {
                             Text(
                                 text = label,
-                                color = Color.White.copy(alpha = 0.68f),
+                                color = LocalMonoPalette.current.fg.copy(alpha = 0.68f),
                                 fontSize = 13.5.sp,
                                 fontWeight = FontWeight.Medium,
                                 modifier = Modifier.weight(0.36f),
@@ -382,7 +383,7 @@ fun SongInfoView(
                             Spacer(Modifier.width(12.dp))
                             Text(
                                 text = value,
-                                color = Color.White,
+                                color = LocalMonoPalette.current.fg,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 textAlign = TextAlign.End,
@@ -390,7 +391,7 @@ fun SongInfoView(
                             )
                         }
                         if (idx < trackRows.lastIndex) {
-                            HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+                            HorizontalDivider(color = LocalMonoPalette.current.fg.copy(alpha = 0.08f))
                         }
                     }
                 }
@@ -432,8 +433,8 @@ private fun InfoStreamPill(
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(label, color = LocalMonoPalette.current.fg, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         Spacer(Modifier.width(4.dp))
-        Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, tint = Color.White.copy(alpha = 0.92f), modifier = Modifier.size(13.dp))
+        Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, tint = LocalMonoPalette.current.fg.copy(alpha = 0.92f), modifier = Modifier.size(13.dp))
     }
 }

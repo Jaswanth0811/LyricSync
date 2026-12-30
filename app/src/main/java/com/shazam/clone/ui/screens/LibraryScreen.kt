@@ -55,8 +55,7 @@ import com.shazam.clone.ui.components.AmbientGlassBackground
 import com.shazam.clone.ui.components.GlassCard
 import com.shazam.clone.ui.components.GlassCircleButton
 import com.shazam.clone.ui.components.GlassFloatingDock
-import com.shazam.clone.ui.components.GlassPalette
-import com.shazam.clone.ui.theme.ShazamColors
+import com.shazam.clone.ui.theme.LocalMonoPalette
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -73,6 +72,7 @@ fun LibraryScreen(
     onDeleteTrack: (TrackItem) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val mono = LocalMonoPalette.current
     var filterQuery by remember { mutableStateOf("") }
     val filtered = remember(history, filterQuery) {
         if (filterQuery.isBlank()) history
@@ -85,10 +85,7 @@ fun LibraryScreen(
 
     AmbientGlassBackground(
         modifier = modifier,
-        topGlowColor = Color(0xFF3E3AA8),
-        secondaryGlowColor = Color(0xFF0E6BD0),
-        accentGlowColor = Color(0xFF00A8D8),
-        intensity = 0.78f,
+        intensity = 0.85f,
         floatingOverlay = { dockHazeState ->
             GlassFloatingDock(
                 currentScreen = AppScreen.LIBRARY,
@@ -108,7 +105,6 @@ fun LibraryScreen(
                     .fillMaxSize()
                     .statusBarsPadding(),
             ) {
-                // Header
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -116,7 +112,7 @@ fun LibraryScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text("Library", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp)
+                    Text("Library", color = mono.fg, fontSize = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp)
                     GlassCircleButton(
                         icon = Icons.Rounded.Settings,
                         contentDescription = "Settings",
@@ -125,7 +121,7 @@ fun LibraryScreen(
                     )
                 }
 
-                // Stats glass card
+                // Stats monochrome glass card
                 GlassCard(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -140,10 +136,10 @@ fun LibraryScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Column {
-                            Text("Discovered", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                            Text("Discovered", color = mono.fg, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                             Text(
                                 text = "${history.size} song${if (history.size == 1) "" else "s"} synced with lyrics",
-                                color = Color.White.copy(alpha = 0.68f),
+                                color = mono.fgSecondary,
                                 fontSize = 13.sp,
                             )
                         }
@@ -151,10 +147,10 @@ fun LibraryScreen(
                             modifier = Modifier
                                 .size(44.dp)
                                 .clip(CircleShape)
-                                .background(GlassPalette.ThemeGradient),
+                                .background(mono.accentBg),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(Icons.Rounded.MusicNote, null, tint = Color.White, modifier = Modifier.size(22.dp))
+                            Icon(Icons.Rounded.MusicNote, null, tint = mono.accentFg, modifier = Modifier.size(22.dp))
                         }
                     }
                 }
@@ -163,17 +159,18 @@ fun LibraryScreen(
                     OutlinedTextField(
                         value = filterQuery,
                         onValueChange = { filterQuery = it },
-                        placeholder = { Text("Filter your songs", color = Color.White.copy(alpha = 0.45f), fontSize = 14.sp) },
-                        leadingIcon = { Icon(Icons.Rounded.Search, null, tint = Color.White.copy(alpha = 0.5f)) },
+                        placeholder = { Text("Filter your songs", color = mono.fgMuted, fontSize = 14.sp) },
+                        leadingIcon = { Icon(Icons.Rounded.Search, null, tint = mono.fgMuted) },
                         singleLine = true,
                         shape = RoundedCornerShape(18.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = Color(0x22FFFFFF),
-                            unfocusedContainerColor = Color(0x16FFFFFF),
-                            focusedBorderColor = GlassPalette.AccentCyan.copy(alpha = 0.7f),
-                            unfocusedBorderColor = Color(0x22FFFFFF),
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White,
+                            focusedContainerColor = mono.fieldFocusedBg,
+                            unfocusedContainerColor = mono.fieldBg,
+                            focusedBorderColor = mono.fieldFocusedBorder,
+                            unfocusedBorderColor = mono.fieldBorder,
+                            focusedTextColor = mono.fg,
+                            unfocusedTextColor = mono.fg,
+                            cursorColor = mono.fg,
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -189,11 +186,11 @@ fun LibraryScreen(
                         contentAlignment = Alignment.Center,
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(Icons.Rounded.MusicNote, null, tint = Color.White.copy(alpha = 0.35f), modifier = Modifier.size(54.dp))
+                            Icon(Icons.Rounded.MusicNote, null, tint = mono.fgMuted, modifier = Modifier.size(54.dp))
                             Spacer(Modifier.height(14.dp))
                             Text(
                                 text = if (history.isEmpty()) "No songs yet" else "No matching tracks",
-                                color = Color.White,
+                                color = mono.fg,
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.Bold,
                             )
@@ -201,7 +198,7 @@ fun LibraryScreen(
                             Text(
                                 text = if (history.isEmpty()) "Tap the LyricSync button to identify songs and sync live syllable lyrics."
                                 else "Try another search term.",
-                                color = Color.White.copy(alpha = 0.65f),
+                                color = mono.fgSecondary,
                                 fontSize = 13.5.sp,
                                 textAlign = TextAlign.Center,
                             )
@@ -231,7 +228,7 @@ fun LibraryScreen(
                                             modifier = Modifier
                                                 .fillMaxSize()
                                                 .clip(RoundedCornerShape(13.dp))
-                                                .background(Color.White.copy(alpha = 0.08f)),
+                                                .background(mono.fg.copy(alpha = 0.08f)),
                                         )
                                         if (track.previewUrl.isNotBlank()) {
                                             Box(
@@ -239,7 +236,7 @@ fun LibraryScreen(
                                                     .align(Alignment.Center)
                                                     .size(28.dp)
                                                     .clip(CircleShape)
-                                                    .background(Color.Black.copy(alpha = 0.62f))
+                                                    .background(Color.Black.copy(alpha = 0.7f))
                                                     .clickable { onTogglePreview(track) },
                                                 contentAlignment = Alignment.Center,
                                             ) {
@@ -256,7 +253,7 @@ fun LibraryScreen(
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = track.title,
-                                            color = Color.White,
+                                            color = mono.fg,
                                             fontSize = 15.5.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             maxLines = 1,
@@ -264,7 +261,7 @@ fun LibraryScreen(
                                         )
                                         Text(
                                             text = track.artist,
-                                            color = Color.White.copy(alpha = 0.72f),
+                                            color = mono.fgSecondary,
                                             fontSize = 13.sp,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
@@ -272,12 +269,12 @@ fun LibraryScreen(
                                         Spacer(Modifier.height(2.dp))
                                         Text(
                                             text = fmt.format(Date(track.recognizedAtMs)),
-                                            color = ShazamColors.TextTertiary,
+                                            color = mono.fgMuted,
                                             fontSize = 11.sp,
                                         )
                                     }
                                     IconButton(onClick = { onDeleteTrack(track) }) {
-                                        Icon(Icons.Rounded.DeleteOutline, "Remove", tint = Color.White.copy(alpha = 0.48f), modifier = Modifier.size(20.dp))
+                                        Icon(Icons.Rounded.DeleteOutline, "Remove", tint = mono.fgMuted, modifier = Modifier.size(20.dp))
                                     }
                                 }
                             }

@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.shazam.clone.model.TrackItem
 import com.shazam.clone.ui.AppScreen
+import com.shazam.clone.ui.theme.LocalMonoPalette
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
@@ -69,78 +70,80 @@ val LocalGlassBlur = compositionLocalOf { 24f }
  */
 val LocalHazeState = compositionLocalOf<HazeState?> { null }
 
+/**
+ * Full Black & White monochrome GlassPalette constants.
+ */
 object GlassPalette {
-    val AccentCyan = Color(0xFF42D6FF)
-    val AccentSky = Color(0xFF72DAFF)
-    val AccentBlue = Color(0xFF2186FF)
-    val AccentViolet = Color(0xFF6B5BFF)
-    val LiveGreen = Color(0xFF48F092)
-    val LiveGreenDeep = Color(0xFF22B862)
-    val BookmarkCyan = Color(0xFF49C8FF)
-    val Obsidian = Color(0xFF070E22)
+    val AccentCyan = Color(0xFFFFFFFF)
+    val AccentSky = Color(0xFFE4E4E7)
+    val AccentBlue = Color(0xFFD4D4D8)
+    val AccentViolet = Color(0xFFA1A1AA)
+    val LiveGreen = Color(0xFFFFFFFF)
+    val LiveGreenDeep = Color(0xFF27272A)
+    val BookmarkCyan = Color(0xFFFFFFFF)
+    val Obsidian = Color(0xFF000000)
 
     val CardFill = Brush.verticalGradient(
-        listOf(Color(0x28FFFFFF), Color(0x16FFFFFF), Color(0x12FFFFFF))
+        listOf(Color(0x22FFFFFF), Color(0x12FFFFFF), Color(0x0CFFFFFF))
     )
     val CardFillDark = Brush.verticalGradient(
-        listOf(Color(0x22FFFFFF), Color(0x10FFFFFF), Color(0x0BFFFFFF))
+        listOf(Color(0x1EFFFFFF), Color(0x0EFFFFFF), Color(0x0AFFFFFF))
     )
     val CardRim = Brush.linearGradient(
         listOf(
-            Color(0x6EFFFFFF),
-            Color(0x24FFFFFF),
-            Color(0x14FFFFFF),
-            Color(0x46FFFFFF),
+            Color(0x64FFFFFF),
+            Color(0x20FFFFFF),
+            Color(0x12FFFFFF),
+            Color(0x42FFFFFF),
         )
     )
     val SoftRim = Brush.linearGradient(
         listOf(
-            Color(0x5CFFFFFF),
-            Color(0x1CFFFFFF),
-            Color(0x10FFFFFF),
-            Color(0x38FFFFFF),
+            Color(0x52FFFFFF),
+            Color(0x18FFFFFF),
+            Color(0x0EFFFFFF),
+            Color(0x34FFFFFF),
         )
     )
     val StrongGlassFill = Brush.verticalGradient(
-        listOf(Color(0x34FFFFFF), Color(0x1CFFFFFF), Color(0x14FFFFFF))
+        listOf(Color(0x2FFFFFFF), Color(0x1AFFFFFF), Color(0x12FFFFFF))
     )
     val WhitePillFill = Brush.verticalGradient(
-        listOf(Color(0xFFFFFFFF), Color(0xFFE7EFF7), Color(0xFFDCE6F2))
+        listOf(Color(0xFFFFFFFF), Color(0xFFF4F4F5), Color(0xFFE4E4E7))
     )
     val DockFill = Brush.verticalGradient(
-        listOf(Color(0x401E2948), Color(0x52121A30), Color(0x5E0C1224))
+        listOf(Color(0x3A1E1E21), Color(0x4E111113), Color(0x62060607))
     )
     val DockActivePill = Brush.verticalGradient(
-        listOf(Color(0x48FFFFFF), Color(0x24A6C8F8), Color(0x286A8AC0))
+        listOf(Color(0x42FFFFFF), Color(0x24FFFFFF), Color(0x20D4D4D8))
     )
     val ActiveChipSky = Brush.verticalGradient(
-        listOf(Color(0xFFB3EAFF), Color(0xFF69CAFF), Color(0xFF47B3FF))
+        listOf(Color(0xFFFFFFFF), Color(0xFFE4E4E7), Color(0xFFD4D4D8))
     )
     val ResyncGreenFill = Brush.verticalGradient(
-        listOf(Color(0x6B6AFFB0), Color(0x5422B862), Color(0x5C15924C))
+        listOf(Color(0xFF3F3F46), Color(0xFF18181B), Color(0xFF09090B))
     )
     val ThemeGradient = Brush.linearGradient(
-        listOf(AccentCyan, AccentBlue, AccentViolet)
+        listOf(Color(0xFF3F3F46), Color(0xFF18181B), Color(0xFF000000))
     )
 }
 
 /**
  * Applies smooth, seam-free iOS Liquid Glass real-time backdrop blur (Haze RenderEffect on API 31+,
- * dynamic frost tint fallback on API 24–30) driven live by [LocalGlassBlur].
+ * dynamic monochrome frost tint fallback on API 24–30) driven live by [LocalGlassBlur] and [LocalMonoPalette].
  */
 @Composable
 fun Modifier.liquidGlassBlur(
     hazeState: HazeState? = LocalHazeState.current,
     blurDp: Float = LocalGlassBlur.current,
-    tintColor: Color = Color(0xFF10192E),
-    baseTintAlpha: Float = 0.28f,
+    tintColor: Color = LocalMonoPalette.current.glassTint,
+    baseTintAlpha: Float = LocalMonoPalette.current.glassBaseAlpha,
     noiseFactor: Float = 0.03f,
 ): Modifier {
     val clamped = blurDp.coerceIn(0f, 40f)
     val frostRatio = clamped / 40f
-    // Slightly deepen the frosted tint as blur increases so text stays super legible over bright artwork.
-    val dynamicAlpha = (baseTintAlpha + frostRatio * 0.24f).coerceIn(0.08f, 0.72f)
-    val fallbackAlpha = (baseTintAlpha + 0.16f + frostRatio * 0.34f).coerceIn(0.18f, 0.86f)
+    val dynamicAlpha = (baseTintAlpha + frostRatio * 0.24f).coerceIn(0.08f, 0.78f)
+    val fallbackAlpha = (baseTintAlpha + 0.16f + frostRatio * 0.34f).coerceIn(0.20f, 0.90f)
     return if (hazeState != null && clamped > 0.5f) {
         this.hazeEffect(
             state = hazeState,
@@ -153,33 +156,31 @@ fun Modifier.liquidGlassBlur(
             ),
         )
     } else if (clamped > 0.5f) {
-        this.background(tintColor.copy(alpha = dynamicAlpha * 0.75f))
+        this.background(tintColor.copy(alpha = dynamicAlpha * 0.8f))
     } else {
-        this.background(tintColor.copy(alpha = 0.06f))
+        this.background(tintColor.copy(alpha = 0.08f))
     }
 }
 
 /**
- * Smooth feathered iOS Liquid Glass specular sheen + soft inner top highlight.
- * Eliminates the harsh vertical radial-circle cutoff seen on wide list rows.
+ * Smooth feathered iOS Liquid Glass specular sheen + soft inner top highlight (zero vertical seam).
  */
 fun Modifier.liquidGlassGlint(
-    topLeftAlpha: Float = 0.44f,
-    bottomRightAlpha: Float = 0.20f,
+    topLeftAlpha: Float = 0.40f,
+    bottomRightAlpha: Float = 0.18f,
     glintOffsetX: Float = 0.26f,
 ): Modifier = drawWithContent {
     drawContent()
     val w = size.width
     val h = size.height
     if (w > 0f && h > 0f) {
-        val topSheen = (topLeftAlpha * 0.26f).coerceIn(0f, 0.22f)
-        val bottomSheen = (bottomRightAlpha * 0.24f).coerceIn(0f, 0.12f)
-        // Broad feathered diagonal sheen spanning the entire glass surface (zero hard seam!)
+        val topSheen = (topLeftAlpha * 0.22f).coerceIn(0f, 0.20f)
+        val bottomSheen = (bottomRightAlpha * 0.20f).coerceIn(0f, 0.10f)
         drawRect(
             brush = Brush.linearGradient(
                 colorStops = arrayOf(
                     0.0f to Color.White.copy(alpha = topSheen),
-                    0.28f to Color.White.copy(alpha = topSheen * 0.32f),
+                    0.28f to Color.White.copy(alpha = topSheen * 0.30f),
                     0.62f to Color.Transparent,
                     1.0f to Color.White.copy(alpha = bottomSheen),
                 ),
@@ -187,12 +188,11 @@ fun Modifier.liquidGlassGlint(
                 end = Offset(w, h),
             )
         )
-        // Delicate refracted inner top highlight line
-        val lineH = (1.6.dp.toPx()).coerceAtMost(h * 0.15f)
+        val lineH = (1.5.dp.toPx()).coerceAtMost(h * 0.15f)
         drawRect(
             brush = Brush.verticalGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = (topLeftAlpha * 0.40f).coerceAtMost(0.30f)),
+                    Color.White.copy(alpha = (topLeftAlpha * 0.34f).coerceAtMost(0.26f)),
                     Color.Transparent,
                 ),
                 startY = 0f,
@@ -205,51 +205,42 @@ fun Modifier.liquidGlassGlint(
 }
 
 /**
- * Rich iOS 26 deep midnight-blue ambient backdrop with dual sibling Haze sources:
- * - Inner `bgHazeState` captures the glowing backdrop so cards/buttons inside [content] get true frost blur.
- * - Optional [floatingOverlay] receives a combined `dockHazeState` covering BOTH the backdrop (z=0)
- *   AND scrolling screen content (z=1), so the floating dock & mini-player blur real scrolled rows/artwork.
+ * Monochrome Black & White ambient backdrop supporting Dark (OLED black) and Light (crisp white)
+ * modes with dual sibling Haze sources for live backdrop blur behind cards and floating docks.
  */
 @Composable
 fun AmbientGlassBackground(
     modifier: Modifier = Modifier,
-    topGlowColor: Color = Color(0xFF0E3E8F),
-    secondaryGlowColor: Color = Color(0xFF282B78),
-    accentGlowColor: Color = Color(0xFF0E55A0),
+    topGlowColor: Color = LocalMonoPalette.current.glowTop,
+    secondaryGlowColor: Color = LocalMonoPalette.current.glowSecondary,
+    accentGlowColor: Color = LocalMonoPalette.current.glowAccent,
     intensity: Float = 1f,
     floatingOverlay: (@Composable BoxScope.(dockHazeState: HazeState) -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val mono = LocalMonoPalette.current
     val bgHazeState = remember { HazeState() }
     val dockHazeState = remember { HazeState() }
 
     Box(modifier = modifier.fillMaxSize()) {
-        // Layer 0: Luminous ambient backdrop (source for both cards and floating dock)
+        // Layer 0: Pure monochrome ambient backdrop
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .hazeSource(state = bgHazeState, zIndex = 0f)
                 .then(if (floatingOverlay != null) Modifier.hazeSource(state = dockHazeState, zIndex = 0f) else Modifier)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color(0xFF0C224A),
-                            Color(0xFF08142E),
-                            Color(0xFF070C20),
-                            Color(0xFF0A0D22),
-                        )
-                    )
-                ),
+                .background(Brush.verticalGradient(mono.bgGradient)),
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val w = size.width
                 val h = size.height
+                val baseGlow = if (mono.isDark) 0.38f else 0.55f
 
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            topGlowColor.copy(alpha = (0.60f * intensity).coerceAtMost(0.84f)),
-                            topGlowColor.copy(alpha = 0.20f * intensity),
+                            mono.glowTop.copy(alpha = (baseGlow * intensity).coerceAtMost(0.75f)),
+                            mono.glowTop.copy(alpha = 0.12f * intensity),
                             Color.Transparent,
                         ),
                         center = Offset(w * 0.5f, h * 0.42f),
@@ -261,20 +252,19 @@ fun AmbientGlassBackground(
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            secondaryGlowColor.copy(alpha = (0.52f * intensity).coerceAtMost(0.75f)),
-                            secondaryGlowColor.copy(alpha = 0.14f * intensity),
+                            mono.glowSecondary.copy(alpha = (baseGlow * 0.85f * intensity).coerceAtMost(0.65f)),
                             Color.Transparent,
                         ),
-                        center = Offset(w * 0.78f, h * 0.72f),
+                        center = Offset(w * 0.8f, h * 0.72f),
                         radius = w * 0.82f,
                     ),
                     radius = w * 0.82f,
-                    center = Offset(w * 0.78f, h * 0.72f),
+                    center = Offset(w * 0.8f, h * 0.72f),
                 )
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            accentGlowColor.copy(alpha = (0.40f * intensity).coerceAtMost(0.60f)),
+                            mono.glowAccent.copy(alpha = (baseGlow * 0.65f * intensity).coerceAtMost(0.55f)),
                             Color.Transparent,
                         ),
                         center = Offset(w * 0.2f, h * 0.12f),
@@ -286,7 +276,7 @@ fun AmbientGlassBackground(
             }
         }
 
-        // Layer 1: Main screen content (cards blur Layer 0 via bgHazeState; also recorded into dockHazeState)
+        // Layer 1: Main screen content
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -297,7 +287,7 @@ fun AmbientGlassBackground(
             }
         }
 
-        // Layer 2: Floating dock / mini-player overlay (blurs BOTH Layer 0 and Layer 1!)
+        // Layer 2: Floating dock / mini-player overlay
         if (floatingOverlay != null) {
             CompositionLocalProvider(LocalHazeState provides dockHazeState) {
                 floatingOverlay(dockHazeState)
@@ -311,25 +301,29 @@ fun GlassCard(
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(24.dp),
     onClick: (() -> Unit)? = null,
-    fill: Brush = GlassPalette.CardFill,
+    fill: Brush? = null,
     showGlint: Boolean = true,
-    tintColor: Color = Color(0xFF101B36),
-    tintAlpha: Float = 0.22f,
+    tintColor: Color? = null,
+    tintAlpha: Float? = null,
     hazeState: HazeState? = LocalHazeState.current,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val mono = LocalMonoPalette.current
+    val resolvedFill = fill ?: mono.cardFillBrush
+    val resolvedTint = tintColor ?: mono.glassTint
+    val resolvedAlpha = tintAlpha ?: mono.glassBaseAlpha
     val clickableMod = if (onClick != null) Modifier.clickable { onClick() } else Modifier
     Box(
         modifier = modifier
             .clip(shape)
             .liquidGlassBlur(
                 hazeState = hazeState,
-                tintColor = tintColor,
-                baseTintAlpha = tintAlpha,
+                tintColor = resolvedTint,
+                baseTintAlpha = resolvedAlpha,
             )
-            .background(fill)
-            .then(if (showGlint) Modifier.liquidGlassGlint(topLeftAlpha = 0.34f, bottomRightAlpha = 0.14f) else Modifier)
-            .border(width = 0.9.dp, brush = GlassPalette.CardRim, shape = shape)
+            .background(resolvedFill)
+            .then(if (showGlint) Modifier.liquidGlassGlint(topLeftAlpha = 0.28f, bottomRightAlpha = 0.12f) else Modifier)
+            .border(width = 0.9.dp, brush = mono.cardRimBrush, shape = shape)
             .then(clickableMod),
         content = content,
     )
@@ -342,21 +336,22 @@ fun GlassCircleButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     size: Dp = 44.dp,
-    tint: Color = Color.White,
+    tint: Color = LocalMonoPalette.current.fg,
     hazeState: HazeState? = LocalHazeState.current,
 ) {
+    val mono = LocalMonoPalette.current
     Box(
         modifier = modifier
             .size(size)
             .clip(CircleShape)
             .liquidGlassBlur(
                 hazeState = hazeState,
-                tintColor = Color(0xFF14203C),
-                baseTintAlpha = 0.26f,
+                tintColor = mono.glassTint,
+                baseTintAlpha = mono.glassBaseAlpha,
             )
-            .background(GlassPalette.StrongGlassFill)
-            .liquidGlassGlint(topLeftAlpha = 0.48f, bottomRightAlpha = 0.20f, glintOffsetX = 0.3f)
-            .border(1.dp, GlassPalette.CardRim, CircleShape)
+            .background(mono.strongGlassFillBrush)
+            .liquidGlassGlint(topLeftAlpha = 0.40f, bottomRightAlpha = 0.16f, glintOffsetX = 0.3f)
+            .border(0.95.dp, mono.cardRimBrush, CircleShape)
             .clickable { onClick() },
         contentAlignment = Alignment.Center,
     ) {
@@ -374,11 +369,12 @@ fun GlassPillButton(
     onClick: () -> Unit,
     content: @Composable RowScope.() -> Unit,
 ) {
-    val bg = fillOverride ?: if (active) GlassPalette.WhitePillFill else GlassPalette.CardFill
+    val mono = LocalMonoPalette.current
+    val bg = fillOverride ?: if (active) mono.activePillFillBrush else mono.cardFillBrush
     val rim = rimOverride ?: if (active) {
-        Brush.linearGradient(listOf(Color.White, Color(0xFFD6EAFF), Color.White))
+        Brush.linearGradient(listOf(mono.fg.copy(alpha = 0.8f), mono.fg.copy(alpha = 0.3f), mono.fg.copy(alpha = 0.8f)))
     } else {
-        GlassPalette.SoftRim
+        mono.softRimBrush
     }
     Row(
         modifier = modifier
@@ -387,13 +383,13 @@ fun GlassPillButton(
                 if (!active && fillOverride == null) {
                     Modifier.liquidGlassBlur(
                         hazeState = hazeState,
-                        tintColor = Color(0xFF13203C),
-                        baseTintAlpha = 0.24f,
+                        tintColor = mono.glassTint,
+                        baseTintAlpha = mono.glassBaseAlpha,
                     )
                 } else Modifier
             )
             .background(bg)
-            .liquidGlassGlint(topLeftAlpha = if (active) 0.42f else 0.32f, bottomRightAlpha = 0.12f)
+            .liquidGlassGlint(topLeftAlpha = if (active) 0.36f else 0.28f, bottomRightAlpha = 0.10f)
             .border(width = 0.9.dp, brush = rim, shape = RoundedCornerShape(50))
             .clickable { onClick() }
             .padding(horizontal = 14.dp, vertical = 7.dp),
@@ -404,23 +400,23 @@ fun GlassPillButton(
 }
 
 /**
- * Exact thick glossy green-glowing capsule slider matching Screenshots 1, 2, 3.
+ * Sleek monochrome Black & White capsule slider with tall vertical pill thumb.
  */
 @Composable
 fun LiquidGlassSlider(
     valueFraction: Float,
     onValueFractionChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
-    activeColorStart: Color = Color(0xFF70FFB2),
-    activeColorEnd: Color = Color(0xFF39E880),
+    activeColorStart: Color = LocalMonoPalette.current.fg,
+    activeColorEnd: Color = LocalMonoPalette.current.fg.copy(alpha = 0.85f),
     showEndDot: Boolean = true,
 ) {
+    val mono = LocalMonoPalette.current
     val frac = valueFraction.coerceIn(0f, 1f)
     Box(
         modifier = modifier.height(30.dp),
         contentAlignment = Alignment.Center,
     ) {
-        // Luminous glowing capsule track + tall vertical pill thumb
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
@@ -428,39 +424,25 @@ fun LiquidGlassSlider(
         ) {
             val w = size.width
             val h = size.height
-            val trackH = 9.dp.toPx()
+            val trackH = 8.dp.toPx()
             val trackTop = (h - trackH) / 2f
             val corner = CornerRadius(trackH / 2f, trackH / 2f)
 
-            // Unfilled frosted glass track
             drawRoundRect(
-                color = Color(0x40FFFFFF),
+                color = mono.fg.copy(alpha = 0.22f),
                 topLeft = Offset(0f, trackTop),
                 size = Size(w, trackH),
                 cornerRadius = corner,
             )
-            // Tiny end dot like Screenshot 2
             if (showEndDot && frac < 0.94f) {
                 drawCircle(
-                    color = activeColorEnd.copy(alpha = 0.85f),
-                    radius = 2.6.dp.toPx(),
+                    color = mono.fg.copy(alpha = 0.55f),
+                    radius = 2.4.dp.toPx(),
                     center = Offset(w - 10.dp.toPx(), h / 2f),
                 )
             }
 
             val fillW = (w * frac).coerceAtLeast(trackH)
-            // Soft outer emerald glow
-            drawRoundRect(
-                brush = Brush.horizontalGradient(
-                    listOf(activeColorStart.copy(alpha = 0.35f), activeColorEnd.copy(alpha = 0.45f)),
-                    startX = 0f,
-                    endX = fillW,
-                ),
-                topLeft = Offset(-2.dp.toPx(), trackTop - 3.dp.toPx()),
-                size = Size(fillW + 4.dp.toPx(), trackH + 6.dp.toPx()),
-                cornerRadius = CornerRadius((trackH + 6.dp.toPx()) / 2f),
-            )
-            // Active glowing gradient fill
             drawRoundRect(
                 brush = Brush.horizontalGradient(
                     listOf(activeColorStart, activeColorEnd),
@@ -472,26 +454,24 @@ fun LiquidGlassSlider(
                 cornerRadius = corner,
             )
 
-            // Tall glowing vertical capsule thumb (exact Screenshots 1–3 style!)
             val thumbW = 5.5.dp.toPx()
-            val thumbH = 22.dp.toPx()
+            val thumbH = 21.dp.toPx()
             val thumbX = (w * frac - thumbW / 2f).coerceIn(0f, w - thumbW)
             val thumbTop = (h - thumbH) / 2f
             drawRoundRect(
-                color = Color(0x558AFFBE),
-                topLeft = Offset(thumbX - 2.5.dp.toPx(), thumbTop - 2.dp.toPx()),
-                size = Size(thumbW + 5.dp.toPx(), thumbH + 4.dp.toPx()),
+                color = mono.fg.copy(alpha = 0.22f),
+                topLeft = Offset(thumbX - 2.dp.toPx(), thumbTop - 1.5.dp.toPx()),
+                size = Size(thumbW + 4.dp.toPx(), thumbH + 3.dp.toPx()),
                 cornerRadius = CornerRadius(thumbW, thumbW),
             )
             drawRoundRect(
-                brush = Brush.verticalGradient(listOf(Color(0xFFD9FFEA), activeColorStart, activeColorEnd)),
+                color = mono.fg,
                 topLeft = Offset(thumbX, thumbTop),
                 size = Size(thumbW, thumbH),
                 cornerRadius = CornerRadius(thumbW / 2f, thumbW / 2f),
             )
         }
 
-        // Invisible interactive Material Slider overlaid for buttery smooth drag/seek
         androidx.compose.material3.Slider(
             value = frac,
             onValueChange = onValueFractionChange,
@@ -506,7 +486,7 @@ fun LiquidGlassSlider(
 }
 
 /**
- * Floating mini track glass bar sitting above the bottom dock with real-time backdrop blur.
+ * Floating monochrome mini track glass bar sitting above the bottom dock with real-time backdrop blur.
  */
 @Composable
 fun MiniTrackGlassBar(
@@ -518,22 +498,22 @@ fun MiniTrackGlassBar(
     modifier: Modifier = Modifier,
     hazeState: HazeState? = LocalHazeState.current,
 ) {
+    val mono = LocalMonoPalette.current
+    val shadowAlpha = if (mono.isDark) 0x80000000 else 0x26000000
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .shadow(16.dp, RoundedCornerShape(24.dp), ambientColor = Color(0x80000000), spotColor = Color(0x80000000))
+            .shadow(16.dp, RoundedCornerShape(24.dp), ambientColor = Color(shadowAlpha), spotColor = Color(shadowAlpha))
             .clip(RoundedCornerShape(24.dp))
             .liquidGlassBlur(
                 hazeState = hazeState,
-                tintColor = Color(0xFF10192F),
-                baseTintAlpha = 0.34f,
+                tintColor = mono.dockTint,
+                baseTintAlpha = if (mono.isDark) 0.40f else 0.56f,
                 noiseFactor = 0.035f,
             )
-            .background(
-                Brush.verticalGradient(listOf(Color(0x28FFFFFF), Color(0x169DB4DA), Color(0x28202B48)))
-            )
-            .liquidGlassGlint(topLeftAlpha = 0.34f, bottomRightAlpha = 0.14f, glintOffsetX = 0.25f)
-            .border(1.dp, GlassPalette.CardRim, RoundedCornerShape(24.dp))
+            .background(mono.dockFillBrush)
+            .liquidGlassGlint(topLeftAlpha = 0.28f, bottomRightAlpha = 0.12f, glintOffsetX = 0.25f)
+            .border(0.95.dp, mono.cardRimBrush, RoundedCornerShape(24.dp))
             .clickable { onOpen() }
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -545,8 +525,8 @@ fun MiniTrackGlassBar(
             modifier = Modifier
                 .size(46.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .border(0.7.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
-                .background(Color.White.copy(alpha = 0.1f)),
+                .border(0.7.dp, mono.fg.copy(alpha = 0.22f), RoundedCornerShape(12.dp))
+                .background(mono.fg.copy(alpha = 0.08f)),
         )
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
@@ -556,13 +536,13 @@ fun MiniTrackGlassBar(
                         Modifier
                             .size(7.dp)
                             .clip(CircleShape)
-                            .background(GlassPalette.LiveGreen)
+                            .background(mono.fg)
                     )
                     Spacer(Modifier.width(6.dp))
                 }
                 Text(
                     text = track.title,
-                    color = Color.White,
+                    color = mono.fg,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -571,7 +551,7 @@ fun MiniTrackGlassBar(
             }
             Text(
                 text = track.artist,
-                color = Color.White.copy(alpha = 0.72f),
+                color = mono.fgSecondary,
                 fontSize = 12.5.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -582,15 +562,15 @@ fun MiniTrackGlassBar(
             modifier = Modifier
                 .size(38.dp)
                 .clip(CircleShape)
-                .background(GlassPalette.StrongGlassFill)
-                .border(1.dp, GlassPalette.CardRim, CircleShape)
+                .background(mono.strongGlassFillBrush)
+                .border(0.9.dp, mono.cardRimBrush, CircleShape)
                 .clickable { if (track.previewUrl.isNotBlank()) onTogglePlay() else onOpen() },
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                 contentDescription = "Play/Pause",
-                tint = Color.White,
+                tint = mono.fg,
                 modifier = Modifier.size(21.dp),
             )
         }
@@ -598,8 +578,8 @@ fun MiniTrackGlassBar(
 }
 
 /**
- * Floating iOS 26 Liquid Glass dock with real-time Haze backdrop blur,
- * thick convex active pill bubble, and separate floating circular Search glass button.
+ * Floating monochrome iOS 26 Liquid Glass dock with real-time Haze backdrop blur
+ * and separate floating circular Search glass button.
  */
 @Composable
 fun GlassFloatingDock(
@@ -609,6 +589,8 @@ fun GlassFloatingDock(
     modifier: Modifier = Modifier,
     hazeState: HazeState? = LocalHazeState.current,
 ) {
+    val mono = LocalMonoPalette.current
+    val shadowAlpha = if (mono.isDark) 0x90000000 else 0x26000000
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -618,17 +600,17 @@ fun GlassFloatingDock(
             modifier = Modifier
                 .weight(1f)
                 .height(66.dp)
-                .shadow(20.dp, RoundedCornerShape(50), ambientColor = Color(0x90000000), spotColor = Color(0x90000000))
+                .shadow(20.dp, RoundedCornerShape(50), ambientColor = Color(shadowAlpha), spotColor = Color(shadowAlpha))
                 .clip(RoundedCornerShape(50))
                 .liquidGlassBlur(
                     hazeState = hazeState,
-                    tintColor = Color(0xFF0E172E),
-                    baseTintAlpha = 0.36f,
+                    tintColor = mono.dockTint,
+                    baseTintAlpha = if (mono.isDark) 0.44f else 0.58f,
                     noiseFactor = 0.04f,
                 )
-                .background(GlassPalette.DockFill)
-                .liquidGlassGlint(topLeftAlpha = 0.30f, bottomRightAlpha = 0.14f, glintOffsetX = 0.22f)
-                .border(1.dp, GlassPalette.CardRim, RoundedCornerShape(50))
+                .background(mono.dockFillBrush)
+                .liquidGlassGlint(topLeftAlpha = 0.24f, bottomRightAlpha = 0.12f, glintOffsetX = 0.22f)
+                .border(0.95.dp, mono.cardRimBrush, RoundedCornerShape(50))
                 .padding(5.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
@@ -656,35 +638,36 @@ fun GlassFloatingDock(
             )
         }
 
-        // Separate circular Search glass bubble with real-time backdrop blur
+        // Separate circular Search glass bubble
+        val searchSelected = currentScreen == AppScreen.SEARCH
         Box(
             modifier = Modifier
                 .size(66.dp)
-                .shadow(20.dp, CircleShape, ambientColor = Color(0x90000000), spotColor = Color(0x90000000))
+                .shadow(20.dp, CircleShape, ambientColor = Color(shadowAlpha), spotColor = Color(shadowAlpha))
                 .clip(CircleShape)
                 .then(
-                    if (currentScreen == AppScreen.SEARCH) {
-                        Modifier.background(GlassPalette.ThemeGradient)
+                    if (searchSelected) {
+                        Modifier.background(mono.activePillFillBrush)
                     } else {
                         Modifier
                             .liquidGlassBlur(
                                 hazeState = hazeState,
-                                tintColor = Color(0xFF0E172E),
-                                baseTintAlpha = 0.36f,
+                                tintColor = mono.dockTint,
+                                baseTintAlpha = if (mono.isDark) 0.44f else 0.58f,
                                 noiseFactor = 0.04f,
                             )
-                            .background(GlassPalette.DockFill)
+                            .background(mono.dockFillBrush)
                     }
                 )
-                .liquidGlassGlint(topLeftAlpha = 0.42f, bottomRightAlpha = 0.18f, glintOffsetX = 0.3f)
-                .border(1.dp, GlassPalette.CardRim, CircleShape)
+                .liquidGlassGlint(topLeftAlpha = 0.34f, bottomRightAlpha = 0.14f, glintOffsetX = 0.3f)
+                .border(0.95.dp, mono.cardRimBrush, CircleShape)
                 .clickable { onOpenSearch() },
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = Icons.Rounded.Search,
                 contentDescription = "Search",
-                tint = Color.White,
+                tint = if (searchSelected) mono.activePillFg else mono.fg,
                 modifier = Modifier.size(27.dp),
             )
         }
@@ -699,6 +682,7 @@ private fun DockTabItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val mono = LocalMonoPalette.current
     Column(
         modifier = modifier
             .height(56.dp)
@@ -706,9 +690,9 @@ private fun DockTabItem(
             .then(
                 if (selected) {
                     Modifier
-                        .background(GlassPalette.DockActivePill)
-                        .liquidGlassGlint(topLeftAlpha = 0.44f, bottomRightAlpha = 0.18f, glintOffsetX = 0.35f)
-                        .border(0.9.dp, GlassPalette.CardRim, RoundedCornerShape(50))
+                        .background(mono.activePillFillBrush)
+                        .liquidGlassGlint(topLeftAlpha = 0.36f, bottomRightAlpha = 0.12f, glintOffsetX = 0.35f)
+                        .border(0.85.dp, mono.cardRimBrush, RoundedCornerShape(50))
                 } else Modifier
             )
             .clickable { onClick() },
@@ -718,13 +702,13 @@ private fun DockTabItem(
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = if (selected) GlassPalette.AccentCyan else Color.White.copy(alpha = 0.85f),
+            tint = if (selected) mono.activePillFg else mono.fgSecondary,
             modifier = Modifier.size(22.dp),
         )
         Spacer(Modifier.height(2.dp))
         Text(
             text = label,
-            color = if (selected) Color.White else Color.White.copy(alpha = 0.8f),
+            color = if (selected) mono.activePillFg else mono.fgSecondary,
             fontSize = 11.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
         )
