@@ -28,7 +28,9 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.GTranslate
 import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
@@ -36,6 +38,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import com.shazam.clone.BuildConfig
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -74,6 +77,9 @@ fun SettingsScreen(
     onRequestOverlayPermission: () -> Unit,
     onClearHistory: () -> Unit,
     onClearLyricsCache: () -> Unit,
+    isCheckingUpdate: Boolean = false,
+    updateStatusMessage: String? = null,
+    onCheckForUpdates: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var auddToken by remember(settings.auddApiToken) { mutableStateOf(settings.auddApiToken) }
@@ -528,22 +534,64 @@ fun SettingsScreen(
                 }
 
                 item {
-                    SectionLabel("ABOUT & CREDITS")
+                    SectionLabel("ABOUT")
                     GlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Text("LyricSync v1.9.0", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                            Text(
-                                "iOS Liquid Glass · BitChord-inspired UI\n" +
-                                    "Recognition: Songprint (MIT) · Optional AudD API\n" +
-                                    "Catalog & Charts: Apple iTunes Search & RSS\n" +
-                                    "Free Lyrics Sources: BetterLyrics Portato, lrc.red, BiniLyrics, BetterLyrics, LyricsPlus, Unison, YouTube captions, YouTube Music, KuGou, LRCLIB, Genius.",
-                                color = Color.White.copy(alpha = 0.65f),
-                                fontSize = 12.sp,
-                                lineHeight = 17.sp,
-                            )
+                        Column {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text("LyricSync", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                Text(
+                                    "Version ${BuildConfig.VERSION_NAME}",
+                                    color = Color.White.copy(alpha = 0.65f),
+                                    fontSize = 13.sp,
+                                )
+                            }
+                            HorizontalDivider(color = Color.White.copy(alpha = 0.09f))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable(enabled = !isCheckingUpdate) { onCheckForUpdates() }
+                                    .padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (isCheckingUpdate) {
+                                    CircularProgressIndicator(
+                                        color = GlassPalette.AccentCyan,
+                                        strokeWidth = 2.dp,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                } else {
+                                    Icon(
+                                        Icons.Rounded.SystemUpdate,
+                                        contentDescription = "Check for updates",
+                                        tint = GlassPalette.AccentCyan,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        text = if (isCheckingUpdate) "Checking for updates…" else "Check for updates",
+                                        color = Color.White,
+                                        fontSize = 15.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    if (!updateStatusMessage.isNullOrBlank() && !isCheckingUpdate) {
+                                        Text(
+                                            text = updateStatusMessage,
+                                            color = if (updateStatusMessage.startsWith("Update available")) {
+                                                GlassPalette.LiveGreen
+                                            } else {
+                                                Color.White.copy(alpha = 0.58f)
+                                            },
+                                            fontSize = 12.sp,
+                                        )
+                                    }
+                                }
+                                Icon(Icons.Rounded.ChevronRight, null, tint = Color.White.copy(alpha = 0.45f))
+                            }
                         }
                     }
                     Spacer(Modifier.height(24.dp))

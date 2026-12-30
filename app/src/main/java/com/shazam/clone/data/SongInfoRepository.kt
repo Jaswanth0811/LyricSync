@@ -46,7 +46,7 @@ import java.util.concurrent.ConcurrentHashMap
  */
 object SongInfoRepository {
 
-    private const val MB_USER_AGENT = "LyricSync/1.9.0 (https://github.com/jaswanth/lyricsync; android)"
+    private const val MB_USER_AGENT = "LyricSync/1.0 (https://github.com/Jaswanth0811/LyricSync; android)"
     private val GLOBAL_CONNECT_LABELS = setOf(
         // Global Social & Web
         "Official Website",
@@ -859,50 +859,55 @@ object SongInfoRepository {
                 }
             }
 
-            // Phase 2b: Wikipedia Song Infobox + Artist Bio & External Links
+            // Phase 2b: Wikipedia Song Infobox + Artist Bio & External Links (run in parallel so Artist ABOUT loads fast!)
             val wikiJob = async {
-                runCatching {
-                    val songQ = enc("${cleanTitle(track.title)} song $primaryArtistName")
-                    val wsRes = NetworkClient.getString(
-                        "https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=$songQ&format=json&srlimit=3"
-                    )
-                    if (wsRes.success && wsRes.body.isNotBlank()) {
-                        val hits = JSONObject(wsRes.body).optJSONObject("query")?.optJSONArray("search")
-                        val normTitle = normalize(cleanTitle(track.title))
-                        var matchedPageTitle = ""
-                        if (hits != null) {
-                            for (i in 0 until hits.length()) {
-                                val ht = hits.optJSONObject(i)?.optString("title").orEmpty()
-                                if (normalize(ht).contains(normTitle)) {
-                                    matchedPageTitle = ht
-                                    break
-                                }
-                            }
-                        }
-                        if (matchedPageTitle.isNotBlank()) {
-                            val wtRes = NetworkClient.getString(
-                                "https://en.wikipedia.org/w/api.php?action=query&prop=revisions&rvprop=content&rvslots=main&rvsection=0&titles=${enc(matchedPageTitle.replace(' ', '_'))}&format=json"
+                coroutineScope {
+                    val songWikiJob = async {
+                        runCatching {
+                            val songQ = enc("${cleanTitle(track.title)} song $primaryArtistName")
+                            val wsRes = NetworkClient.getString(
+                                "https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=$songQ&format=json&srlimit=3"
                             )
-                            if (wtRes.success && wtRes.body.isNotBlank()) {
-                                val pages = JSONObject(wtRes.body).optJSONObject("query")?.optJSONObject("pages")
-                                val firstKey = pages?.keys()?.asSequence()?.firstOrNull()
-                                val content = firstKey?.let {
-                                    pages.optJSONObject(it)?.optJSONArray("revisions")
-                                        ?.optJSONObject(0)?.optJSONObject("slots")
-                                        ?.optJSONObject("main")?.optString("*")
-                                }.orEmpty()
-                                val parsedCredits = parseWikipediaInfoboxCredits(content)
-                                if (parsedCredits.isNotEmpty()) {
-                                    stateLock.withLock {
-                                        sourcesUsed.add("Wikipedia")
-                                        parsedCredits.forEach { (role, names) -> names.forEach { addExtraCredit(role, it) } }
-                                        onProgress?.invoke(buildSnapshot(loading = true))
+                            if (wsRes.success && wsRes.body.isNotBlank()) {
+                                val hits = JSONObject(wsRes.body).optJSONObject("query")?.optJSONArray("search")
+                                val normTitle = normalize(cleanTitle(track.title))
+                                var matchedPageTitle = ""
+                                if (hits != null) {
+                                    for (i in 0 until hits.length()) {
+                                        val ht = hits.optJSONObject(i)?.optString("title").orEmpty()
+                                        if (normalize(ht).contains(normTitle)) {
+                                            matchedPageTitle = ht
+                                            break
+                                        }
+                                    }
+                                }
+                                if (matchedPageTitle.isNotBlank()) {
+                                    val wtRes = NetworkClient.getString(
+                                        "https://en.wikipedia.org/w/api.php?action=query&prop=revisions&rvprop=content&rvslots=main&rvsection=0&titles=${enc(matchedPageTitle.replace(' ', '_'))}&format=json"
+                                    )
+                                    if (wtRes.success && wtRes.body.isNotBlank()) {
+                                        val pages = JSONObject(wtRes.body).optJSONObject("query")?.optJSONObject("pages")
+                                        val firstKey = pages?.keys()?.asSequence()?.firstOrNull()
+                                        val content = firstKey?.let {
+                                            pages.optJSONObject(it)?.optJSONArray("revisions")
+                                                ?.optJSONObject(0)?.optJSONObject("slots")
+                                                ?.optJSONObject("main")?.optString("*")
+                                        }.orEmpty()
+                                        val parsedCredits = parseWikipediaInfoboxCredits(content)
+                                        if (parsedCredits.isNotEmpty()) {
+                                            stateLock.withLock {
+                                                sourcesUsed.add("Wikipedia")
+                                                parsedCredits.forEach { (role, names) -> names.forEach { addExtraCredit(role, it) } }
+                                                onProgress?.invoke(buildSnapshot(loading = true))
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
                     }
 
+                runCatching {
                     val musicKeywords = listOf("singer", "musician", "band", "composer", "rapper", "songwriter", "producer", "dj", "duo", "group", "music", "vocalist", "artist", "guitarist", "pianist")
 
                     fun fetchWikiSummary(pageTitle: String): JSONObject? {
@@ -1019,6 +1024,8 @@ object SongInfoRepository {
                             }
                         }
                     }
+                }
+                    songWikiJob.await()
                 }
             }
 
@@ -1698,7 +1705,7 @@ object SongInfoRepository {
                     val page = pages.optJSONObject(key) ?: return@forEach
                     val title = page.optString("title")
                     val thumb = page.optJSONObject("thumbnail")?.optString("source").orEmpty()
-                    if (thumb.isBlank()) return@forEach
+                    if (thumb.isBlank() || thumb.contains(".svg", ignoreCase = true)) return@forEach
                     out[title.lowercase()] = thumb
                     redirMap[title]?.let { from ->
                         out[from.lowercase()] = thumb
@@ -1711,9 +1718,16 @@ object SongInfoRepository {
         return out
     }
 
+    fun getCachedArtistProfile(memberName: String, knownMbArtistId: String = ""): ArtistInfo? {
+        val exactKey = "${memberName.trim().lowercase()}::${knownMbArtistId.trim()}"
+        artistProfileCache[exactKey]?.let { return it }
+        val prefix = "${memberName.trim().lowercase()}::"
+        return artistProfileCache.entries.firstOrNull { it.key.startsWith(prefix) }?.value
+    }
+
     /**
      * Loads a full ArtistInfo profile for any tapped group member (e.g. BTS -> Jungkook)
-     * using MusicBrainz, Wikipedia (with search fallback), DuckDuckGo Web Search fallback,
+     * using MusicBrainz, Wikipedia (with group-aware search fallback), DuckDuckGo Web Search fallback,
      * TheAudioDB gallery, and Deezer top tracks.
      */
     suspend fun fetchArtistProfile(
@@ -1721,6 +1735,7 @@ object SongInfoRepository {
         knownMbArtistId: String = "",
         initialImageUrl: String = "",
         initialRole: String = "",
+        groupName: String = "",
         onProgress: ((ArtistInfo) -> Unit)? = null,
     ): ArtistInfo = withContext(Dispatchers.IO) {
         val cacheKey = "${memberName.trim().lowercase()}::${knownMbArtistId.trim()}"
@@ -1733,7 +1748,9 @@ object SongInfoRepository {
         val linksByLabel = linkedMapOf<String, ArtistProfileLink>()
         val genresMap = linkedMapOf<String, String>()
         val galleryUrls = linkedSetOf<String>().apply {
-            if (initialImageUrl.startsWith("http")) add(initialImageUrl)
+            if (initialImageUrl.startsWith("http") && !initialImageUrl.contains(".svg", ignoreCase = true)) {
+                add(initialImageUrl)
+            }
         }
         var type = "Person"
         var memberRole = initialRole.takeIf {
@@ -1745,8 +1762,8 @@ object SongInfoRepository {
         var activeSince = ""
         var bio = ""
         var bioFromWikiOrWeb = false
-        var imageUrl = initialImageUrl
-        var heroImageUrl = initialImageUrl
+        var imageUrl = initialImageUrl.takeUnless { it.contains(".svg", ignoreCase = true) }.orEmpty()
+        var heroImageUrl = initialImageUrl.takeUnless { it.contains(".svg", ignoreCase = true) }.orEmpty()
         var topTracks: List<TrackItem> = emptyList()
         var verified = knownMbArtistId.isNotBlank()
         var wikiTitle = ""
@@ -1812,15 +1829,23 @@ object SongInfoRepository {
                     }
                     var w = fetchSummary(memberName)
                     var resolved = memberName
-                    val valid = w != null && musicKeywords.any {
-                        "${w.optString("description")} ${w.optString("extract")}".lowercase().contains(it)
-                    }
-                    if (!valid) {
-                        w = null
-                        val sr = NetworkClient.getString(
-                            "https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${enc("$memberName singer musician rapper")}&format=json&srlimit=5"
+                    val normGroup = normalize(groupName)
+                    val initialBlob = if (w != null) "${w.optString("description")} ${w.optString("extract")}".lowercase() else ""
+                    val matchesGroupOrMusic = w != null && (
+                        musicKeywords.any { initialBlob.contains(it) } &&
+                            (normGroup.isBlank() || initialBlob.contains(groupName.lowercase()) || memberName.length >= 5)
                         )
-                        val hits = if (sr.success && sr.body.isBlank().not()) {
+                    if (!matchesGroupOrMusic) {
+                        w = null
+                        val searchTerms = if (groupName.isNotBlank()) {
+                            "$memberName $groupName singer musician"
+                        } else {
+                            "$memberName singer musician rapper"
+                        }
+                        val sr = NetworkClient.getString(
+                            "https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${enc(searchTerms)}&format=json&srlimit=6"
+                        )
+                        val hits = if (sr.success && sr.body.isNotBlank()) {
                             runCatching { JSONObject(sr.body) }.getOrNull()?.optJSONObject("query")?.optJSONArray("search")
                         } else null
                         if (hits != null) {
@@ -1828,7 +1853,8 @@ object SongInfoRepository {
                                 val h = hits.optJSONObject(i) ?: continue
                                 val ht = h.optString("title")
                                 val snip = h.optString("snippet").lowercase()
-                                if (musicKeywords.any { snip.contains(it) }) {
+                                val groupHit = groupName.isBlank() || snip.contains(groupName.lowercase()) || ht.lowercase().contains(groupName.lowercase())
+                                if (groupHit && musicKeywords.any { snip.contains(it) }) {
                                     val cand = fetchSummary(ht)
                                     if (cand != null) {
                                         w = cand
@@ -1837,12 +1863,29 @@ object SongInfoRepository {
                                     }
                                 }
                             }
+                            if (w == null) {
+                                for (i in 0 until hits.length()) {
+                                    val h = hits.optJSONObject(i) ?: continue
+                                    val ht = h.optString("title")
+                                    val snip = h.optString("snippet").lowercase()
+                                    if (musicKeywords.any { snip.contains(it) }) {
+                                        val cand = fetchSummary(ht)
+                                        if (cand != null) {
+                                            w = cand
+                                            resolved = ht
+                                            break
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                     if (w != null) {
                         val extract = w.optString("extract").trim()
-                        val thumb = w.optJSONObject("thumbnail")?.optString("source").orEmpty()
-                        val orig = w.optJSONObject("originalimage")?.optString("source").orEmpty()
+                        val thumb = w.optJSONObject("thumbnail")?.optString("source")
+                            ?.takeUnless { it.contains(".svg", ignoreCase = true) }.orEmpty()
+                        val orig = w.optJSONObject("originalimage")?.optString("source")
+                            ?.takeUnless { it.contains(".svg", ignoreCase = true) }.orEmpty()
                         val pageUrl = w.optJSONObject("content_urls")?.optJSONObject("desktop")?.optString("page").orEmpty()
                         // Best-effort real name extraction from opening clause: "Kim Nam-joon, known professionally as RM..."
                         val extractedReal = Regex("""^([A-Z][\p{L}' .-]{2,42}?)(?:,\s*(?:known|better known|also known|professionally|mononymously)|\s+is\s+a)""")
@@ -1868,8 +1911,9 @@ object SongInfoRepository {
                             onProgress?.invoke(snapshot())
                         }
                     } else {
+                        val ddgQ = if (groupName.isNotBlank()) "$memberName $groupName" else "$memberName singer musician"
                         val ddgRes = NetworkClient.getString(
-                            "https://api.duckduckgo.com/?q=${enc("$memberName singer musician")}&format=json&no_html=1&skip_disambig=1"
+                            "https://api.duckduckgo.com/?q=${enc(ddgQ)}&format=json&no_html=1&skip_disambig=1"
                         )
                         val ddg = if (ddgRes.success && ddgRes.body.isNotBlank()) runCatching { JSONObject(ddgRes.body) }.getOrNull() else null
                         val absText = ddg?.optString("AbstractText")?.trim().orEmpty()

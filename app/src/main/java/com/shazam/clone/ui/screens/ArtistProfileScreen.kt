@@ -3,11 +3,14 @@ package com.shazam.clone.ui.screens
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -54,9 +57,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,10 +69,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
+import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
@@ -150,8 +156,14 @@ fun ArtistProfileScreen(
 
     LaunchedEffect(selectedMember) {
         val m = selectedMember ?: return@LaunchedEffect
+        val cached = SongInfoRepository.getCachedArtistProfile(m.name, m.mbArtistId)
+        if (cached != null && cached.bio.isNotBlank()) {
+            previewInfo = cached
+            isLoadingPreview = false
+            return@LaunchedEffect
+        }
         isLoadingPreview = true
-        previewInfo = ArtistInfo(
+        previewInfo = cached ?: ArtistInfo(
             name = m.name,
             type = "Person",
             memberRole = m.role,
@@ -166,6 +178,7 @@ fun ArtistProfileScreen(
                 knownMbArtistId = m.mbArtistId,
                 initialImageUrl = m.imageUrl,
                 initialRole = m.role,
+                groupName = artistInfo.name,
                 onProgress = { updated ->
                     if (selectedMember?.name.equals(m.name, ignoreCase = true)) {
                         previewInfo = updated
@@ -795,7 +808,14 @@ private fun MemberPreviewBottomSheet(
 ) {
     val visible = member != null
     val density = LocalDensity.current
-    var dragOffsetPx by remember(member) { mutableFloatStateOf(0f) }
+    val scope = rememberCoroutineScope()
+    val offsetY = remember { Animatable(0f) }
+    var isAnimatingOut by remember(member) { mutableStateOf(false) }
+
+    LaunchedEffect(member) {
+        offsetY.snapTo(0f)
+        isAnimatingOut = false
+    }
 
     val infinite = rememberInfiniteTransition(label = "swipe_chevron")
     val chevronBounce by infinite.animateFloat(
@@ -810,82 +830,138 @@ private fun MemberPreviewBottomSheet(
 
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(tween(220)),
-        exit = fadeOut(tween(180)),
+        enter = fadeIn(tween(220, easing = FastOutSlowInEasing)),
+        exit = fadeOut(tween(200, easing = FastOutSlowInEasing)),
     ) {
+        val m = member ?: return@AnimatedVisibility
+        val expandThreshold = with(density) { -44.dp.toPx() }
+        val dismissThreshold = with(density) { 72.dp.toPx() }
+        val maxPullUpPx = with(density) { -220.dp.toPx() }
+        val dismissSlidePx = with(density) { 520.dp.toPx() }
+        val expandSlidePx = with(density) { -320.dp.toPx() }
+
+        val backdropAlpha = (0.72f * (1f - (offsetY.value / dismissSlidePx).coerceIn(0f, 0.85f)))
+
+        fun animateExpand() {
+            if (isAnimatingOut) return
+            isAnimatingOut = true
+            scope.launch {
+                offsetY.animateTo(expandSlidePx, tween(210, easing = FastOutSlowInEasing))
+                onExpandFullProfile(m)
+            }
+        }
+
+        fun animateDismiss() {
+            if (isAnimatingOut) return
+            isAnimatingOut = true
+            scope.launch {
+                offsetY.animateTo(dismissSlidePx, tween(220, easing = FastOutSlowInEasing))
+                onDismiss()
+            }
+        }
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xB8000000))
+                .background(Color.Black.copy(alpha = backdropAlpha))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
-                    onClick = onDismiss,
+                    onClick = { animateDismiss() },
                 ),
             contentAlignment = Alignment.BottomCenter,
         ) {
-            AnimatedVisibility(
-                visible = visible,
-                enter = slideInVertically(tween(300)) { it },
-                exit = slideOutVertically(tween(240)) { it },
-            ) {
-                val m = member ?: return@AnimatedVisibility
-                val displayImg = info?.heroImageUrl?.ifBlank { info.imageUrl }.orEmpty().ifBlank { m.imageUrl }
-                val initials = m.name
-                    .split(Regex("[\\s-]+"))
-                    .filter { it.isNotBlank() }
-                    .take(2)
-                    .joinToString("") { it.take(1).uppercase() }
-                    .ifBlank { "M" }
-                val roleBadge = info?.memberRole?.ifBlank { m.role }.orEmpty()
-                val realName = info?.realName.orEmpty()
-                val bornText = info?.birthDate?.ifBlank { "—" } ?: "—"
-                val originText = info?.origin?.ifBlank { "—" } ?: "—"
-                val fullBio = info?.bio?.trim().orEmpty()
-                val shortBio = remember(fullBio) {
-                    if (fullBio.isBlank()) ""
-                    else {
-                        val sentences = fullBio.split(Regex("(?<=[.!?])\\s+"))
-                        val picked = sentences.take(2).joinToString(" ").trim()
-                        if (picked.length > 200) picked.take(197).trimEnd() + "…" else picked
-                    }
+            val displayImg = info?.heroImageUrl?.ifBlank { info.imageUrl }.orEmpty().ifBlank { m.imageUrl }
+            val initials = m.name
+                .split(Regex("[\\s-]+"))
+                .filter { it.isNotBlank() }
+                .take(2)
+                .joinToString("") { it.take(1).uppercase() }
+                .ifBlank { "M" }
+            val roleBadge = info?.memberRole?.ifBlank { m.role }.orEmpty()
+            val realName = info?.realName.orEmpty()
+            val bornText = info?.birthDate?.ifBlank { "—" } ?: "—"
+            val originText = info?.origin?.ifBlank { "—" } ?: "—"
+            val fullBio = info?.bio?.trim().orEmpty()
+            val shortBio = remember(fullBio) {
+                if (fullBio.isBlank()) ""
+                else {
+                    val sentences = fullBio.split(Regex("(?<=[.!?])\\s+"))
+                    val picked = sentences.take(2).joinToString(" ").trim()
+                    if (picked.length > 200) picked.take(197).trimEnd() + "…" else picked
                 }
-                val expandThreshold = with(density) { -60.dp.toPx() }
-                val dismissThreshold = with(density) { 85.dp.toPx() }
-                val minSwipeUpPx = with(density) { -130.dp.toPx() }
+            }
 
+            // Stationary gesture wrapper so pointer hit-testing NEVER shifts under the user's finger!
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .animateEnterExit(
+                        enter = slideInVertically(tween(300, easing = FastOutSlowInEasing)) { it },
+                        exit = slideOutVertically(tween(220, easing = FastOutSlowInEasing)) { it },
+                    )
+                    .pointerInput(m.name) {
+                        val tracker = VelocityTracker()
+                        detectVerticalDragGestures(
+                            onDragStart = {
+                                tracker.resetTracking()
+                            },
+                            onDragEnd = {
+                                if (isAnimatingOut) return@detectVerticalDragGestures
+                                val velocityY = tracker.calculateVelocity().y
+                                val curY = offsetY.value
+                                when {
+                                    curY < expandThreshold || velocityY < -420f -> animateExpand()
+                                    curY > dismissThreshold || velocityY > 520f -> animateDismiss()
+                                    else -> scope.launch {
+                                        offsetY.animateTo(
+                                            targetValue = 0f,
+                                            animationSpec = spring(
+                                                dampingRatio = 0.8f,
+                                                stiffness = Spring.StiffnessMediumLow,
+                                            ),
+                                        )
+                                    }
+                                }
+                            },
+                            onDragCancel = {
+                                if (!isAnimatingOut) {
+                                    scope.launch {
+                                        offsetY.animateTo(
+                                            targetValue = 0f,
+                                            animationSpec = spring(
+                                                dampingRatio = 0.8f,
+                                                stiffness = Spring.StiffnessMediumLow,
+                                            ),
+                                        )
+                                    }
+                                }
+                            },
+                            onVerticalDrag = { change, dragAmount ->
+                                change.consume()
+                                tracker.addPosition(change.uptimeMillis, change.position)
+                                val next = offsetY.value + dragAmount
+                                val clamped = if (next < 0f) {
+                                    next.coerceAtLeast(maxPullUpPx)
+                                } else {
+                                    next.coerceAtMost(dismissSlidePx)
+                                }
+                                scope.launch { offsetY.snapTo(clamped) }
+                            },
+                        )
+                    },
+            ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .offset { IntOffset(0, dragOffsetPx.roundToInt()) }
+                        .graphicsLayer {
+                            translationY = offsetY.value
+                            val upFrac = ((-offsetY.value) / (-expandSlidePx)).coerceIn(0f, 1f)
+                            alpha = (1f - upFrac * 0.25f).coerceIn(0.6f, 1f)
+                        }
                         .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
                         .background(Color(0xFF141720))
                         .border(1.dp, Color(0x24FFFFFF), RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = {},
-                        )
-                        .pointerInput(m.name) {
-                            detectVerticalDragGestures(
-                                onDragEnd = {
-                                    when {
-                                        dragOffsetPx < expandThreshold -> onExpandFullProfile(m)
-                                        dragOffsetPx > dismissThreshold -> onDismiss()
-                                        else -> dragOffsetPx = 0f
-                                    }
-                                },
-                                onDragCancel = { dragOffsetPx = 0f },
-                                onVerticalDrag = { _, dragAmount ->
-                                    val next = dragOffsetPx + dragAmount
-                                    dragOffsetPx = if (next < 0f) {
-                                        (next * 0.65f).coerceAtLeast(minSwipeUpPx)
-                                    } else {
-                                        next
-                                    }
-                                },
-                            )
-                        }
                         .navigationBarsPadding()
                         .padding(start = 22.dp, end = 22.dp, top = 12.dp, bottom = 18.dp),
                 ) {
@@ -1031,7 +1107,7 @@ private fun MemberPreviewBottomSheet(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { onExpandFullProfile(m) },
+                                .clickable { animateExpand() },
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Box(
@@ -1067,7 +1143,7 @@ private fun MemberPreviewBottomSheet(
                             .size(34.dp)
                             .clip(CircleShape)
                             .background(Color(0x1AFFFFFF))
-                            .clickable { onDismiss() },
+                            .clickable { animateDismiss() },
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(

@@ -8,9 +8,12 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.shazam.clone.data.AppReleaseInfo
+import com.shazam.clone.data.AppUpdater
 import com.shazam.clone.data.CatalogRepository
 import com.shazam.clone.data.SongInfoRepository
 import com.shazam.clone.data.Storage
+import com.shazam.clone.data.UpdateCheckResult
 import com.shazam.clone.lyrics.LyricsRepository
 import com.shazam.clone.lyrics.LyricsSearchUpdate
 import com.shazam.clone.lyrics.LyricsTransformService
@@ -26,6 +29,10 @@ import com.shazam.clone.model.TrackItem
 import com.shazam.clone.recognition.AudioRecognitionEngine
 import com.shazam.clone.recognition.PreviewAudioPlayer
 import com.shazam.clone.recognition.RecognitionOutcome
+import com.shazam.clone.ui.components.UpdateDialogPhase
+import coil.imageLoader
+import coil.request.ImageRequest
+import java.io.File
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,6 +41,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 enum class AppScreen {
     HOME,
@@ -74,6 +83,12 @@ data class MainUiState(
     val resyncStatusMessage: String? = null,
     val relatedTracks: List<TrackItem> = emptyList(),
     val showLyricsSourcesDialog: Boolean = false,
+    val isCheckingUpdate: Boolean = false,
+    val updateStatusMessage: String? = null,
+    val availableUpdate: AppReleaseInfo? = null,
+    val updateDialogPhase: UpdateDialogPhase = UpdateDialogPhase.Ready,
+    val downloadedUpdateFile: File? = null,
+    val showUpdateDialog: Boolean = false,
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -90,7 +105,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var relatedJob: Job? = null
     private var songInfoJob: Job? = null
     private var memberProfileJob: Job? = null
+    private var preloadMembersJob: Job? = null
+    private var updateCheckJob: Job? = null
+    private var updateDownloadJob: Job? = null
     private var liveClockJob: Job? = null
+    private val preloadedMemberKeys = mutableSetOf<String>()
+    private val preloadedImageUrls = mutableSetOf<String>()
 
     // Wall-clock anchor for real-time song-synced lyrics (even without playing the 30s preview!)
     private var clockBaseOffsetMs: Long = 0L
@@ -108,6 +128,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         loadCharts(_uiState.value.settings.chartCountryCode)
+        checkForUpdates(manual = false)
     }
 
     fun navigateTo(target: AppScreen) {
@@ -156,7 +177,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openMemberProfile(member: ArtistMember) {
         memberProfileJob?.cancel()
-        val seeded = ArtistInfo(
+        val parentGroup = _uiState.value.artistProfileStack.firstOrNull()?.name
+            ?: _uiState.value.songInfo?.artistInfo?.name.orEmpty()
+        val cached = SongInfoRepository.getCachedArtistProfile(member.name, member.mbArtistId)
+        val seeded = cached ?: ArtistInfo(
             name = member.name,
             type = "Person",
             memberRole = member.role.takeIf {
@@ -174,6 +198,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 screen = AppScreen.ARTIST_PROFILE,
             )
         }
+        if (cached != null && cached.bio.isNotBlank()) {
+            enqueueImageUrls(listOf(cached.imageUrl, cached.heroImageUrl) + cached.galleryUrls.take(6))
+            return
+        }
         val targetIndex = _uiState.value.artistProfileStack.lastIndex
         memberProfileJob = viewModelScope.launch {
             SongInfoRepository.fetchArtistProfile(
@@ -181,6 +209,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 knownMbArtistId = member.mbArtistId,
                 initialImageUrl = member.imageUrl,
                 initialRole = member.role,
+                groupName = parentGroup,
                 onProgress = { updated ->
                     _uiState.update { st ->
                         if (targetIndex in st.artistProfileStack.indices &&
@@ -372,6 +401,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun fetchSongInfoFor(track: TrackItem, forceRefresh: Boolean = false) {
         songInfoJob?.cancel()
+        preloadMembersJob?.cancel()
+        if (forceRefresh) {
+            preloadedMemberKeys.clear()
+            preloadedImageUrls.clear()
+        }
         songInfoJob = viewModelScope.launch {
             val knownIsrc = _uiState.value.lyricsState.winner?.isrc.orEmpty()
             SongInfoRepository.fetchSongInfo(
@@ -381,10 +415,113 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 forceRefresh = forceRefresh,
                 onProgress = { info ->
                     if (_uiState.value.activeTrack?.id == track.id) {
-                        _uiState.update { it.copy(songInfo = info) }
+                        val existingMembers = _uiState.value.songInfo?.artistInfo?.members.orEmpty()
+                        val mergedMembers = info.artistInfo.members.map { m ->
+                            val prevImg = existingMembers.firstOrNull {
+                                it.name.equals(m.name, ignoreCase = true) && it.imageUrl.isNotBlank()
+                            }?.imageUrl.orEmpty()
+                            if (m.imageUrl.isBlank() && prevImg.isNotBlank()) m.copy(imageUrl = prevImg) else m
+                        }
+                        val mergedInfo = info.copy(
+                            artistInfo = info.artistInfo.copy(members = mergedMembers)
+                        )
+                        _uiState.update { st ->
+                            val syncedStack = if (st.artistProfileStack.size == 1 &&
+                                st.artistProfileStack.first().name.equals(mergedInfo.artistInfo.name, ignoreCase = true)
+                            ) {
+                                listOf(mergedInfo.artistInfo)
+                            } else {
+                                st.artistProfileStack
+                            }
+                            st.copy(songInfo = mergedInfo, artistProfileStack = syncedStack)
+                        }
+                        // Pre-cache hero + gallery + avatar images immediately while song plays
+                        val artist = mergedInfo.artistInfo
+                        enqueueImageUrls(
+                            listOf(artist.imageUrl, artist.heroImageUrl) +
+                                artist.galleryUrls.take(6) +
+                                artist.members.map { it.imageUrl }
+                        )
+                        // Automatically preload ALL group members' full profiles in the background!
+                        if (artist.members.isNotEmpty()) {
+                            preloadMembersInBackground(track.id, artist)
+                        }
                     }
                 },
             )
+        }
+    }
+
+    private fun enqueueImageUrls(urls: List<String>) {
+        val ctx = getApplication<Application>()
+        val loader = ctx.imageLoader
+        urls.forEach { raw ->
+            val url = raw.trim()
+            if (!url.startsWith("http") || url.contains(".svg", ignoreCase = true)) return@forEach
+            if (!preloadedImageUrls.add(url)) return@forEach
+            val req = ImageRequest.Builder(ctx)
+                .data(url)
+                .allowHardware(true)
+                .build()
+            loader.enqueue(req)
+        }
+    }
+
+    private fun preloadMembersInBackground(trackId: String, groupArtist: ArtistInfo) {
+        val pending = groupArtist.members.filter { m ->
+            val key = "${groupArtist.name.lowercase()}::${m.name.lowercase()}"
+            preloadedMemberKeys.add(key)
+        }
+        if (pending.isEmpty()) return
+        val sem = Semaphore(2)
+        viewModelScope.launch {
+            pending.forEach { member ->
+                launch {
+                    sem.withPermit {
+                        if (_uiState.value.activeTrack?.id != trackId) return@withPermit
+                        val profile = runCatching {
+                            SongInfoRepository.fetchArtistProfile(
+                                memberName = member.name,
+                                knownMbArtistId = member.mbArtistId,
+                                initialImageUrl = member.imageUrl,
+                                initialRole = member.role,
+                                groupName = groupArtist.name,
+                            )
+                        }.getOrNull() ?: return@withPermit
+
+                        // Pre-cache portrait, hero, and top gallery photos into Coil memory/disk cache
+                        enqueueImageUrls(
+                            listOf(profile.imageUrl, profile.heroImageUrl) + profile.galleryUrls.take(4)
+                        )
+
+                        // Backfill missing member avatar photo (fixes disambiguated names like Jin, RM, V!)
+                        val bestPhoto = profile.imageUrl.ifBlank { profile.heroImageUrl }
+                        if (bestPhoto.isNotBlank() && _uiState.value.activeTrack?.id == trackId) {
+                            _uiState.update { st ->
+                                val curSongInfo = st.songInfo ?: return@update st
+                                val curMembers = curSongInfo.artistInfo.members
+                                val updatedMembers = curMembers.map { cm ->
+                                    if (cm.name.equals(member.name, ignoreCase = true) && cm.imageUrl.isBlank()) {
+                                        cm.copy(imageUrl = bestPhoto)
+                                    } else cm
+                                }
+                                if (updatedMembers == curMembers) return@update st
+                                val newArtistInfo = curSongInfo.artistInfo.copy(members = updatedMembers)
+                                val newStack = if (st.artistProfileStack.isNotEmpty() &&
+                                    st.artistProfileStack.first().name.equals(groupArtist.name, ignoreCase = true)
+                                ) {
+                                    listOf(st.artistProfileStack.first().copy(members = updatedMembers)) +
+                                        st.artistProfileStack.drop(1)
+                                } else st.artistProfileStack
+                                st.copy(
+                                    songInfo = curSongInfo.copy(artistInfo = newArtistInfo),
+                                    artistProfileStack = newStack,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -784,10 +921,148 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun checkForUpdates(manual: Boolean) {
+        if (updateCheckJob?.isActive == true) return
+        updateCheckJob = viewModelScope.launch {
+            if (manual) {
+                _uiState.update { it.copy(isCheckingUpdate = true, updateStatusMessage = null) }
+            }
+            when (val res = AppUpdater.checkForUpdates()) {
+                is UpdateCheckResult.UpdateAvailable -> {
+                    _uiState.update {
+                        it.copy(
+                            isCheckingUpdate = false,
+                            availableUpdate = res.release,
+                            updateDialogPhase = if (it.downloadedUpdateFile?.exists() == true &&
+                                it.availableUpdate?.tagName == res.release.tagName
+                            ) {
+                                UpdateDialogPhase.ReadyToInstall
+                            } else {
+                                UpdateDialogPhase.Ready
+                            },
+                            updateStatusMessage = "Update available: v${res.release.versionName}",
+                            showUpdateDialog = true,
+                        )
+                    }
+                }
+                is UpdateCheckResult.UpToDate -> {
+                    _uiState.update {
+                        it.copy(
+                            isCheckingUpdate = false,
+                            updateStatusMessage = if (manual) "You're on the latest version (v${res.currentVersion})" else null,
+                        )
+                    }
+                }
+                is UpdateCheckResult.Error -> {
+                    _uiState.update {
+                        it.copy(
+                            isCheckingUpdate = false,
+                            updateStatusMessage = if (manual) res.message else null,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun startUpdateDownload() {
+        val release = _uiState.value.availableUpdate ?: return
+        if (updateDownloadJob?.isActive == true) return
+        updateDownloadJob = viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    updateDialogPhase = UpdateDialogPhase.Downloading(
+                        com.shazam.clone.data.UpdateDownloadProgress(0L, release.assetSizeBytes, 0L)
+                    )
+                )
+            }
+            val result = AppUpdater.downloadApk(
+                context = getApplication(),
+                release = release,
+                onProgress = { progress ->
+                    _uiState.update { st ->
+                        if (st.updateDialogPhase is UpdateDialogPhase.Downloading) {
+                            st.copy(updateDialogPhase = UpdateDialogPhase.Downloading(progress))
+                        } else st
+                    }
+                },
+            )
+            result.onSuccess { file ->
+                val canInstall = AppUpdater.canInstallPackages(getApplication())
+                _uiState.update {
+                    it.copy(
+                        downloadedUpdateFile = file,
+                        updateDialogPhase = if (canInstall) {
+                            UpdateDialogPhase.ReadyToInstall
+                        } else {
+                            UpdateDialogPhase.NeedsInstallPermission
+                        },
+                    )
+                }
+                if (canInstall) {
+                    AppUpdater.launchApkInstaller(getApplication(), file)
+                }
+            }.onFailure { err ->
+                if (err !is kotlinx.coroutines.CancellationException) {
+                    _uiState.update {
+                        it.copy(
+                            updateDialogPhase = UpdateDialogPhase.Failed(
+                                err.message ?: "Download failed. Please try again."
+                            )
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun cancelUpdateDownload() {
+        updateDownloadJob?.cancel()
+        updateDownloadJob = null
+        _uiState.update { it.copy(updateDialogPhase = UpdateDialogPhase.Ready) }
+    }
+
+    fun installDownloadedUpdate() {
+        val file = _uiState.value.downloadedUpdateFile ?: return
+        if (!file.exists()) {
+            _uiState.update { it.copy(downloadedUpdateFile = null, updateDialogPhase = UpdateDialogPhase.Ready) }
+            return
+        }
+        if (!AppUpdater.canInstallPackages(getApplication())) {
+            _uiState.update { it.copy(updateDialogPhase = UpdateDialogPhase.NeedsInstallPermission) }
+            return
+        }
+        AppUpdater.launchApkInstaller(getApplication(), file)
+    }
+
+    fun openInstallPermissionSettings() {
+        AppUpdater.openInstallPermissionSettings(getApplication())
+    }
+
+    fun onResumeAfterInstallPermission() {
+        val st = _uiState.value
+        val file = st.downloadedUpdateFile ?: return
+        if (st.updateDialogPhase is UpdateDialogPhase.NeedsInstallPermission &&
+            file.exists() &&
+            AppUpdater.canInstallPackages(getApplication())
+        ) {
+            _uiState.update { it.copy(updateDialogPhase = UpdateDialogPhase.ReadyToInstall) }
+            AppUpdater.launchApkInstaller(getApplication(), file)
+        }
+    }
+
+    fun dismissUpdateDialog() {
+        if (_uiState.value.updateDialogPhase is UpdateDialogPhase.Downloading) return
+        _uiState.update { it.copy(showUpdateDialog = false) }
+    }
+
     override fun onCleared() {
         super.onCleared()
         listenJob?.cancel()
         resyncJob?.cancel()
+        preloadMembersJob?.cancel()
+        updateCheckJob?.cancel()
+        updateDownloadJob?.cancel()
         liveClockJob?.cancel()
         previewPlayer.stop()
     }

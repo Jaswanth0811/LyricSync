@@ -6,7 +6,7 @@ import okhttp3.RequestBody
 import java.util.concurrent.TimeUnit
 
 object NetworkClient {
-    const val USER_AGENT = "ShazamClone/1.0 (https://github.com/jaswanth/shazam-clone; android)"
+    const val USER_AGENT = "LyricSync/1.0 (https://github.com/Jaswanth0811/LyricSync; android)"
 
     val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(6, TimeUnit.SECONDS)

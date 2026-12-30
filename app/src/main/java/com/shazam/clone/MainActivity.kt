@@ -14,8 +14,15 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -29,6 +36,7 @@ import com.shazam.clone.service.PopupOverlayService
 import com.shazam.clone.ui.AppScreen
 import com.shazam.clone.ui.MainViewModel
 import com.shazam.clone.ui.components.LyricsSourcesDialog
+import com.shazam.clone.ui.components.UpdateDialog
 import com.shazam.clone.ui.screens.ArtistProfileScreen
 import com.shazam.clone.ui.screens.ChartsScreen
 import com.shazam.clone.ui.screens.HomeScreen
@@ -264,22 +272,36 @@ class MainActivity : ComponentActivity() {
                         }
 
                         AppScreen.ARTIST_PROFILE -> {
-                            val artist = if (state.artistProfileStack.size > 1) {
-                                state.artistProfileStack.last()
-                            } else {
-                                state.songInfo?.artistInfo ?: state.artistProfileStack.lastOrNull()
-                            }
-                            if (artist != null) {
-                                ArtistProfileScreen(
-                                    artistInfo = artist,
-                                    playbackState = playback,
-                                    onBack = { viewModel.navigateBack() },
-                                    onOpenMember = { viewModel.openMemberProfile(it) },
-                                    onTogglePreview = { viewModel.togglePreview(it) },
-                                    onOpenTrack = { viewModel.openTrack(it) },
-                                )
-                            } else {
-                                viewModel.navigateBack()
+                            AnimatedContent(
+                                targetState = state.artistProfileStack.size,
+                                transitionSpec = {
+                                    if (targetState > initialState) {
+                                        (slideInVertically(tween(340, easing = FastOutSlowInEasing)) { it } + fadeIn(tween(240))) togetherWith
+                                            fadeOut(tween(200))
+                                    } else {
+                                        fadeIn(tween(200)) togetherWith
+                                            (slideOutVertically(tween(280, easing = FastOutSlowInEasing)) { it } + fadeOut(tween(180)))
+                                    }
+                                },
+                                label = "artist_stack_slide",
+                            ) { stackSize ->
+                                val artist = if (stackSize > 1) {
+                                    state.artistProfileStack.getOrNull(stackSize - 1) ?: state.artistProfileStack.lastOrNull()
+                                } else {
+                                    state.songInfo?.artistInfo ?: state.artistProfileStack.lastOrNull()
+                                }
+                                if (artist != null) {
+                                    ArtistProfileScreen(
+                                        artistInfo = artist,
+                                        playbackState = playback,
+                                        onBack = { viewModel.navigateBack() },
+                                        onOpenMember = { viewModel.openMemberProfile(it) },
+                                        onTogglePreview = { viewModel.togglePreview(it) },
+                                        onOpenTrack = { viewModel.openTrack(it) },
+                                    )
+                                } else {
+                                    LaunchedEffect(Unit) { viewModel.navigateBack() }
+                                }
                             }
                         }
 
@@ -294,6 +316,9 @@ class MainActivity : ComponentActivity() {
                             onRequestOverlayPermission = { requestOverlayAndStartPopup(startAfterGrant = false) },
                             onClearHistory = { viewModel.clearHistory() },
                             onClearLyricsCache = { viewModel.clearLyricsCache() },
+                            isCheckingUpdate = state.isCheckingUpdate,
+                            updateStatusMessage = state.updateStatusMessage,
+                            onCheckForUpdates = { viewModel.checkForUpdates(manual = true) },
                         )
                     }
                 }
@@ -308,6 +333,19 @@ class MainActivity : ComponentActivity() {
                         },
                     )
                 }
+
+                val pendingUpdate = state.availableUpdate
+                if (state.showUpdateDialog && pendingUpdate != null) {
+                    UpdateDialog(
+                        release = pendingUpdate,
+                        phase = state.updateDialogPhase,
+                        onStartDownload = { viewModel.startUpdateDownload() },
+                        onCancelDownload = { viewModel.cancelUpdateDownload() },
+                        onInstallNow = { viewModel.installDownloadedUpdate() },
+                        onOpenPermissionSettings = { viewModel.openInstallPermissionSettings() },
+                        onDismiss = { viewModel.dismissUpdateDialog() },
+                    )
+                }
             }
         }
     }
@@ -316,6 +354,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         hasOverlayPermissionState.value = Settings.canDrawOverlays(this)
         viewModel.refreshHistory()
+        viewModel.onResumeAfterInstallPermission()
     }
 
     override fun onNewIntent(intent: Intent) {

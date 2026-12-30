@@ -4,15 +4,15 @@ An Android music recognition app built with **Kotlin** and **Jetpack Compose** f
 
 ## Download
 
-The latest prebuilt release APK (**v1.9.0**, `versionCode 10`) is included in this repository root as **[`LyricSync.apk`](LyricSync.apk)**.
+The latest prebuilt release APK (**v1.0**, `versionCode 11`) is available from [GitHub Releases](https://github.com/Jaswanth0811/LyricSync/releases/latest) and in this repository root as **[`LyricSync.apk`](LyricSync.apk)**.
 
 - **Package:** `com.shazam.clone`
-- **Version:** `1.9.0` (`versionCode = 10`)
+- **Version:** `1.0` (`versionCode = 11`)
 - **Min SDK:** Android 7.0 (`API 24`)
 - **Target SDK:** Android 15 (`API 35`)
-- **SHA-256:** `1596383e677256d3ff88c80fb0be04b4869041c47d744b13eed46a850ebe9fcf`
+- **SHA-256:** `2e92f03117aa0318420c4051fd7306c7e01322cb5dc2dd36ab29423d0cd3d183`
 
-> Enable **Install unknown apps** for your file manager/browser on Android to install `LyricSync.apk`.
+> Enable **Install unknown apps** for your file manager/browser on Android to install `LyricSync.apk`. Once installed, future updates download and install directly inside LyricSync without opening a browser.
 
 ## Features
 
@@ -41,13 +41,19 @@ The latest prebuilt release APK (**v1.9.0**, `versionCode 10`) is included in th
 - 6 states: `IDLE`, `LISTEN`, `MATCH`, `FOUND`, `LYRICS` (single-line syllable sweep pill with `•••` break dots and hairline progress), and `CARD` (expandable mini-player).
 - **Lyrics priority in pop-up:** Romanized syllable-synced lyrics first → Original lyrics fallback (never English translation).
 
+### In-App Auto-Updater
+- Automatically checks [GitHub Releases](https://github.com/Jaswanth0811/LyricSync/releases) on launch and via **Settings → About → Check for updates**.
+- Displays a Liquid Glass update popup with version diff, file size, and release notes.
+- Downloads `LyricSync.apk` directly **inside the app** with live percentage, MB progress, speed, cancel/retry, and APK signature/size validation (never opens a browser), then installs via `FileProvider`.
+
 ### Track Info & Artist Profiles
 - **INFO Tab:** Artist hero card at top (with portrait), followed by **Track Information**.
 - **Obsidian Dark Mode Artist Profile:** Full-bleed hero image, verified badge, deduplicated genre pills, **ABOUT** (Wikipedia + DuckDuckGo fallback + `Search Web` link), **TOP TRACKS** (Deezer 30s audio previews), **GALLERY** (with full-screen lightbox), and **CONNECT** (deduplicated global social & streaming links with monochrome SVG brand icons).
+- **Preloaded Photos & Profiles:** Custom Coil `ImageLoader` (`User-Agent` header fixing Wikimedia 403s, 25% memory cache, 64 MB disk cache) plus automatic background preloading of the main artist and all group member profiles while a song plays.
 - **Group-Only `MEMBERS` Flow:**
   - Displays **MEMBERS** (with member count) strictly on `Group` / `Choir` / `Orchestra` profiles directly above **GALLERY** — never on solo `Person` profiles.
   - Tap any member avatar to open a **compact member bottom sheet** showing stage name, real name, role badge, `BORN` / `ORIGIN` grid, and short bio loaded live from MusicBrainz and Wikipedia.
-  - Swipe up (or tap **SWIPE UP FOR PERSONAL PROFILE**) to open the member's full-screen personal profile; swipe down, tap outside, or press Back to dismiss.
+  - Smooth 60/120fps swipe-up gesture (with flick velocity detection, or tap **SWIPE UP FOR PERSONAL PROFILE**) opens the member's full-screen personal profile; swipe down, tap outside, or press Back to dismiss.
 
 ## Tech Stack
 - **Language:** Kotlin (JVM 17)
@@ -60,13 +66,13 @@ The latest prebuilt release APK (**v1.9.0**, `versionCode 10`) is included in th
 ## Project Structure
 ```text
 app/src/main/java/com/shazam/clone/
-├── data/          # NetworkClient, Storage, CatalogRepository, SongInfoRepository
+├── data/          # AppUpdater, NetworkClient, Storage, CatalogRepository, SongInfoRepository
 ├── lyrics/        # LyricsParsers (TTML/LRC/JSON), LyricsProviders, LyricsRepository, LyricsTransformService
 ├── model/         # Data models (TrackItem, LyricLine, ArtistInfo, AppSettings, etc.)
 ├── recognition/   # AudioRecognitionEngine, PreviewAudioPlayer
 ├── service/       # AutoSyncService, PopupOverlayService, PopupOverlayViews
 └── ui/
-    ├── components/# GlassComponents, SyncedLyricsView, SongInfoView, LyricsSourcesSheet, etc.
+    ├── components/# GlassComponents, SyncedLyricsView, SongInfoView, LyricsSourcesSheet, UpdateDialog, etc.
     ├── screens/   # Home, Library, Charts, Search, TrackDetail, ArtistProfile, Settings
     └── theme/     # Theme definitions
 ```
@@ -87,10 +93,11 @@ The compiled APK will be generated at:
 > Note: `app/build.gradle.kts` currently signs `release` builds with the local debug signing config for personal sideloading. Configure your own release keystore before publishing to any app store.
 
 ## Permissions Used
-- `INTERNET` / `ACCESS_NETWORK_STATE` — lyrics, catalog, artist metadata, and recognition requests
+- `INTERNET` / `ACCESS_NETWORK_STATE` — lyrics, catalog, artist metadata, recognition, and in-app updates
 - `RECORD_AUDIO` — song recognition and live re-sync
 - `FOREGROUND_SERVICE` / `FOREGROUND_SERVICE_MICROPHONE` — **Auto Sync** and floating pop-up listening
 - `SYSTEM_ALERT_WINDOW` — floating Liquid Glass pop-up overlay
+- `REQUEST_INSTALL_PACKAGES` — in-app APK updater installation via `FileProvider`
 - `POST_NOTIFICATIONS` — **Auto Sync** match notifications (Android 13+)
 - `VIBRATE` — optional haptic feedback
 
