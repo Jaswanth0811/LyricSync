@@ -219,10 +219,11 @@ fun ArtistProfileScreen(
         .joinToString("") { it.take(1).uppercase() }
         .ifBlank { "A" }
 
+    val mono = LocalMonoPalette.current
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(ObsidianBg)
+            .background(mono.bg)
             .navigationBarsPadding(),
     ) {
         LazyColumn(
@@ -236,9 +237,7 @@ fun ArtistProfileScreen(
                         .fillMaxWidth()
                         .height(360.dp)
                         .background(
-                            Brush.verticalGradient(
-                                listOf(Color(0xFF1C1C1E), Color(0xFF0A0A0C), ObsidianBg)
-                            )
+                            Brush.verticalGradient(mono.bgGradient)
                         ),
                 ) {
                     if (heroUrl.isNotBlank()) {
@@ -252,7 +251,7 @@ fun ArtistProfileScreen(
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Text(
                                 text = initials,
-                                color = Color.White.copy(alpha = 0.2f),
+                                color = mono.fg.copy(alpha = 0.18f),
                                 fontSize = 84.sp,
                                 fontWeight = FontWeight.ExtraBold,
                             )
@@ -264,12 +263,21 @@ fun ArtistProfileScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .background(
-                                Brush.verticalGradient(
-                                    0.0f to Color(0x66000000),
-                                    0.38f to Color(0x1A000000),
-                                    0.76f to Color(0xC2000000),
-                                    1.0f to ObsidianBg,
-                                )
+                                if (mono.isDark) {
+                                    Brush.verticalGradient(
+                                        0.0f to Color(0x66000000),
+                                        0.38f to Color(0x14000000),
+                                        0.76f to Color(0xC2000000),
+                                        1.0f to mono.bg,
+                                    )
+                                } else {
+                                    Brush.verticalGradient(
+                                        0.0f to Color(0x40000000),
+                                        0.32f to Color(0x00FFFFFF),
+                                        0.72f to Color(0xBDFFFFFF),
+                                        1.0f to mono.bg,
+                                    )
+                                }
                             ),
                     )
 
@@ -346,7 +354,7 @@ fun ArtistProfileScreen(
                         ) {
                             Text(
                                 text = artistInfo.name.uppercase(Locale.getDefault()),
-                                color = Color.White,
+                                color = mono.fg,
                                 fontSize = 30.sp,
                                 lineHeight = 33.sp,
                                 fontWeight = FontWeight.ExtraBold,
@@ -359,7 +367,7 @@ fun ArtistProfileScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.Verified,
                                     contentDescription = "Verified Artist",
-                                    tint = Color(0xFFFFFFFF),
+                                    tint = mono.fg,
                                     modifier = Modifier.size(22.dp),
                                 )
                             }
@@ -373,7 +381,7 @@ fun ArtistProfileScreen(
                             Spacer(Modifier.height(4.dp))
                             Text(
                                 text = metaBits.joinToString(" • "),
-                                color = Color.White.copy(alpha = 0.72f),
+                                color = mono.fgSecondary,
                                 fontSize = 12.5.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -395,11 +403,11 @@ fun ArtistProfileScreen(
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(50))
-                                        .background(Color(0x14FFFFFF))
-                                        .border(1.dp, Color(0x26FFFFFF), RoundedCornerShape(50))
+                                        .background(mono.fg.copy(alpha = 0.07f))
+                                        .border(1.dp, mono.fg.copy(alpha = 0.16f), RoundedCornerShape(50))
                                         .padding(horizontal = 12.dp, vertical = 5.dp),
                                 ) {
-                                    Text(g, color = Slate300, fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
+                                    Text(g, color = mono.fg, fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
                                 }
                             }
                         }
@@ -420,7 +428,7 @@ fun ArtistProfileScreen(
                         val wikiOrWebQ = URLEncoder.encode("${artistInfo.name} singer musician biography", "UTF-8")
                         Text(
                             text = "Search Web",
-                            color = Slate400,
+                            color = mono.fgSecondary,
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier
@@ -435,7 +443,7 @@ fun ArtistProfileScreen(
                     if (bio.isNotBlank()) {
                         Text(
                             text = if (!canExpandBio || bioExpanded) bio else bioPreview,
-                            color = Color(0xE6FFFFFF),
+                            color = mono.fg.copy(alpha = 0.90f),
                             fontSize = 13.5.sp,
                             lineHeight = 21.sp,
                         )
@@ -451,14 +459,14 @@ fun ArtistProfileScreen(
                             ) {
                                 Text(
                                     text = if (bioExpanded) "Show Less" else "Read More",
-                                    color = Slate400,
+                                    color = mono.fgSecondary,
                                     fontSize = 12.5.sp,
                                     fontWeight = FontWeight.SemiBold,
                                 )
                                 Icon(
                                     imageVector = if (bioExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
                                     contentDescription = null,
-                                    tint = Slate400,
+                                    tint = mono.fgSecondary,
                                     modifier = Modifier.size(16.dp),
                                 )
                             }
@@ -466,7 +474,7 @@ fun ArtistProfileScreen(
                     } else {
                         Text(
                             text = "No Wikipedia biography matched yet. Tap Search Web above to look up ${artistInfo.name}.",
-                            color = Slate400,
+                            color = mono.fgSecondary,
                             fontSize = 13.sp,
                             lineHeight = 19.sp,
                         )
@@ -500,13 +508,13 @@ fun ArtistProfileScreen(
                             modifier = Modifier
                                 .size(48.dp)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(Color(0x14FFFFFF)),
+                                .background(mono.fg.copy(alpha = 0.08f)),
                         )
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
                                 text = topTrack.title,
-                                color = Color.White,
+                                color = mono.fg,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
@@ -515,7 +523,7 @@ fun ArtistProfileScreen(
                             if (topTrack.album.isNotBlank()) {
                                 Text(
                                     text = topTrack.album,
-                                    color = Slate400,
+                                    color = mono.fgSecondary,
                                     fontSize = 11.5.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -528,14 +536,14 @@ fun ArtistProfileScreen(
                                 modifier = Modifier
                                     .size(36.dp)
                                     .clip(CircleShape)
-                                    .background(if (isPlaying) Color(0xFF27272A) else Color(0x14FFFFFF))
-                                    .border(1.dp, Color(0x26FFFFFF), CircleShape)
+                                    .background(if (isPlaying) mono.accentBg else mono.fg.copy(alpha = 0.08f))
+                                    .border(1.dp, mono.fg.copy(alpha = 0.18f), CircleShape)
                                     .clickable { onTogglePreview(topTrack) },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 if (isBuffering) {
                                     CircularProgressIndicator(
-                                        color = Color.White,
+                                        color = if (isPlaying) mono.accentFg else mono.fg,
                                         strokeWidth = 2.dp,
                                         modifier = Modifier.size(16.dp),
                                     )
@@ -543,7 +551,7 @@ fun ArtistProfileScreen(
                                     Icon(
                                         imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                                         contentDescription = "Preview",
-                                        tint = Color.White,
+                                        tint = if (isPlaying) mono.accentFg else mono.fg,
                                         modifier = Modifier.size(19.dp),
                                     )
                                 }
@@ -570,7 +578,7 @@ fun ArtistProfileScreen(
                             SectionHeading("MEMBERS")
                             Text(
                                 text = "${artistInfo.members.size} member${if (artistInfo.members.size == 1) "" else "s"}",
-                                color = Slate400,
+                                color = mono.fgSecondary,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium,
                             )
@@ -601,7 +609,7 @@ fun ArtistProfileScreen(
                                             .size(66.dp)
                                             .clip(CircleShape)
                                             .background(avatarGrad)
-                                            .border(1.5.dp, Color(0x61FFFFFF), CircleShape),
+                                            .border(1.5.dp, mono.fg.copy(alpha = 0.28f), CircleShape),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Text(
@@ -624,7 +632,7 @@ fun ArtistProfileScreen(
                                     Spacer(Modifier.height(7.dp))
                                     Text(
                                         text = member.name,
-                                        color = Color(0xFFFFFFFF),
+                                        color = mono.fg,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         maxLines = 1,
@@ -649,7 +657,7 @@ fun ArtistProfileScreen(
                         if (socialLinks.isNotEmpty()) {
                             Text(
                                 text = "SOCIAL & WEB",
-                                color = Slate500,
+                                color = mono.fgMuted,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 letterSpacing = 1.2.sp,
@@ -671,7 +679,7 @@ fun ArtistProfileScreen(
                             if (socialLinks.isNotEmpty()) Spacer(Modifier.height(18.dp))
                             Text(
                                 text = "STREAMING & DATABASES",
-                                color = Slate500,
+                                color = mono.fgMuted,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 letterSpacing = 1.2.sp,
@@ -784,10 +792,11 @@ private fun MemberPreviewBottomSheet(
             }
         }
 
+        val mono = LocalMonoPalette.current
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = backdropAlpha))
+                .background(Color.Black.copy(alpha = if (mono.isDark) backdropAlpha else backdropAlpha * 0.65f))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -884,8 +893,8 @@ private fun MemberPreviewBottomSheet(
                             alpha = (1f - upFrac * 0.25f).coerceIn(0.6f, 1f)
                         }
                         .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
-                        .background(Color(0xFF111113))
-                        .border(1.dp, Color(0x24FFFFFF), RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
+                        .background(if (mono.isDark) Color(0xFF111113) else Color(0xFFFFFFFF))
+                        .border(1.dp, mono.divider, RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
                         .navigationBarsPadding()
                         .padding(start = 22.dp, end = 22.dp, top = 12.dp, bottom = 18.dp),
                 ) {
@@ -902,7 +911,7 @@ private fun MemberPreviewBottomSheet(
                                     .width(42.dp)
                                     .height(4.5.dp)
                                     .clip(RoundedCornerShape(99.dp))
-                                    .background(Color(0x3DFFFFFF)),
+                                    .background(mono.fg.copy(alpha = 0.24f)),
                             )
                         }
 
@@ -919,7 +928,7 @@ private fun MemberPreviewBottomSheet(
                                     .size(72.dp)
                                     .clip(CircleShape)
                                     .background(memberAvatarGradient(m.name))
-                                    .border(2.dp, Color(0x8CFFFFFF), CircleShape),
+                                    .border(2.dp, mono.fg.copy(alpha = 0.35f), CircleShape),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
@@ -942,7 +951,7 @@ private fun MemberPreviewBottomSheet(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = m.name,
-                                    color = Color(0xFFFFFFFF),
+                                    color = mono.fg,
                                     fontSize = 23.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     maxLines = 1,
@@ -951,7 +960,7 @@ private fun MemberPreviewBottomSheet(
                                 if (realName.isNotBlank()) {
                                     Text(
                                         text = realName,
-                                        color = Color(0xFFD4D4D8),
+                                        color = mono.fgSecondary,
                                         fontSize = 14.sp,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -962,13 +971,13 @@ private fun MemberPreviewBottomSheet(
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(50))
-                                            .background(Color(0x26FFFFFF))
-                                            .border(1.dp, Color(0x52FFFFFF), RoundedCornerShape(50))
+                                            .background(mono.fg.copy(alpha = 0.08f))
+                                            .border(1.dp, mono.fg.copy(alpha = 0.20f), RoundedCornerShape(50))
                                             .padding(horizontal = 11.dp, vertical = 4.dp),
                                     ) {
                                         Text(
                                             text = roleBadge,
-                                            color = Color(0xFFE4E4E7),
+                                            color = mono.fg,
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             maxLines = 1,
@@ -995,7 +1004,7 @@ private fun MemberPreviewBottomSheet(
                         if (shortBio.isNotBlank()) {
                             Text(
                                 text = shortBio,
-                                color = Color(0xFFE4E4E7),
+                                color = mono.fgSecondary,
                                 fontSize = 13.5.sp,
                                 lineHeight = 20.sp,
                                 maxLines = 4,
@@ -1007,20 +1016,20 @@ private fun MemberPreviewBottomSheet(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 CircularProgressIndicator(
-                                    color = Color(0xFFE4E4E7),
+                                    color = mono.fg,
                                     strokeWidth = 2.dp,
                                     modifier = Modifier.size(14.dp),
                                 )
                                 Text(
                                     text = "Loading member details…",
-                                    color = Slate400,
+                                    color = mono.fgSecondary,
                                     fontSize = 13.sp,
                                 )
                             }
                         } else {
                             Text(
                                 text = "Swipe up to open ${m.name}'s full personal profile.",
-                                color = Slate400,
+                                color = mono.fgSecondary,
                                 fontSize = 13.sp,
                             )
                         }
@@ -1038,20 +1047,20 @@ private fun MemberPreviewBottomSheet(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(1.dp)
-                                    .background(Color(0x1AFFFFFF)),
+                                    .background(mono.divider),
                             )
                             Spacer(Modifier.height(10.dp))
                             Icon(
                                 imageVector = Icons.Rounded.KeyboardArrowUp,
                                 contentDescription = "Swipe up for personal profile",
-                                tint = Color(0xFFFFFFFF),
+                                tint = mono.fg,
                                 modifier = Modifier
                                     .size(20.dp)
                                     .offset { IntOffset(0, chevronBounce.dp.roundToPx()) },
                             )
                             Text(
                                 text = "SWIPE UP FOR PERSONAL PROFILE",
-                                color = Color(0xFFFFFFFF),
+                                color = mono.fg,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 1.sp,
@@ -1066,14 +1075,14 @@ private fun MemberPreviewBottomSheet(
                             .padding(top = 4.dp)
                             .size(34.dp)
                             .clip(CircleShape)
-                            .background(Color(0x1AFFFFFF))
+                            .background(mono.fg.copy(alpha = 0.09f))
                             .clickable { animateDismiss() },
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
                             contentDescription = "Close",
-                            tint = Color(0xFFF1F5F9),
+                            tint = mono.fg,
                             modifier = Modifier.size(18.dp),
                         )
                     }
@@ -1089,16 +1098,17 @@ private fun MetaBox(
     value: String,
     modifier: Modifier = Modifier,
 ) {
+    val mono = LocalMonoPalette.current
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
-            .background(Color(0x0AFFFFFF))
-            .border(1.dp, Color(0x1AFFFFFF), RoundedCornerShape(14.dp))
+            .background(mono.fg.copy(alpha = 0.05f))
+            .border(1.dp, mono.divider, RoundedCornerShape(14.dp))
             .padding(horizontal = 13.dp, vertical = 11.dp),
     ) {
         Text(
             text = label,
-            color = Color(0xFF8B94A5),
+            color = mono.fgMuted,
             fontSize = 10.sp,
             fontWeight = FontWeight.SemiBold,
             letterSpacing = 0.9.sp,
@@ -1106,7 +1116,7 @@ private fun MetaBox(
         Spacer(Modifier.height(4.dp))
         Text(
             text = value,
-            color = Color(0xFFF1F5F9),
+            color = mono.fg,
             fontSize = 13.5.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 2,
@@ -1120,7 +1130,7 @@ private fun MetaBox(
 private fun SectionHeading(text: String) {
     Text(
         text = text,
-        color = Slate300,
+        color = LocalMonoPalette.current.fgSecondary,
         fontSize = 11.sp,
         fontWeight = FontWeight.Bold,
         letterSpacing = 1.4.sp,
@@ -1132,6 +1142,7 @@ private fun ConnectCircleItem(
     link: ArtistProfileLink,
     onClick: () -> Unit,
 ) {
+    val mono = LocalMonoPalette.current
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
@@ -1142,8 +1153,8 @@ private fun ConnectCircleItem(
             modifier = Modifier
                 .size(46.dp)
                 .clip(CircleShape)
-                .background(Color(0x0FFFFFFF))
-                .border(1.dp, Color(0x26FFFFFF), CircleShape),
+                .background(mono.fg.copy(alpha = 0.06f))
+                .border(1.dp, mono.fg.copy(alpha = 0.18f), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             val key = link.label.lowercase()
@@ -1151,7 +1162,7 @@ private fun ConnectCircleItem(
                 key == "wikipedia" -> {
                     Text(
                         text = "W",
-                        color = Color.White.copy(alpha = 0.94f),
+                        color = mono.fg,
                         fontSize = 19.sp,
                         fontFamily = FontFamily.Serif,
                         fontWeight = FontWeight.Bold,
@@ -1163,13 +1174,13 @@ private fun ConnectCircleItem(
                         Icon(
                             imageVector = vec,
                             contentDescription = link.label,
-                            tint = Color.White.copy(alpha = 0.94f),
+                            tint = mono.fg,
                             modifier = Modifier.size(21.dp),
                         )
                     } else {
                         Text(
                             text = shortMonogram(link.label),
-                            color = Color.White.copy(alpha = 0.94f),
+                            color = mono.fg,
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.Bold,
                         )
@@ -1180,7 +1191,7 @@ private fun ConnectCircleItem(
         Spacer(Modifier.height(5.dp))
         Text(
             text = shortLabel(link.label),
-            color = Slate400,
+            color = LocalMonoPalette.current.fgSecondary,
             fontSize = 9.5.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

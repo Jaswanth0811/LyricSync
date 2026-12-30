@@ -348,7 +348,7 @@ fun SongInfoView(
                 )
                 if (isLoading) {
                     CircularProgressIndicator(
-                        color = GlassPalette.AccentCyan,
+                        color = LocalMonoPalette.current.fg,
                         strokeWidth = 2.dp,
                         modifier = Modifier.size(16.dp),
                     )

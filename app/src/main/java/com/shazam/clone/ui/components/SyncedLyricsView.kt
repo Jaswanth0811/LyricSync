@@ -196,19 +196,19 @@ fun SyncedLyricsView(
                         .fillMaxWidth()
                         .padding(horizontal = 18.dp, vertical = 4.dp)
                         .clip(RoundedCornerShape(50))
-                        .background(GlassPalette.ResyncGreenFill)
-                        .border(1.dp, Color(0xCCFFFFFF), RoundedCornerShape(50))
+                        .background(LocalMonoPalette.current.activePillFillBrush)
+                        .border(0.9.dp, LocalMonoPalette.current.cardRimBrush, RoundedCornerShape(50))
                         .padding(horizontal = 14.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center,
                 ) {
                     if (isResyncing) {
-                        CircularProgressIndicator(color = LocalMonoPalette.current.fg, strokeWidth = 1.8.dp, modifier = Modifier.size(13.dp))
+                        CircularProgressIndicator(color = LocalMonoPalette.current.activePillFg, strokeWidth = 1.8.dp, modifier = Modifier.size(13.dp))
                         Spacer(Modifier.width(8.dp))
                     }
                     Text(
                         text = resyncStatusMessage ?: "Listening to recheck song position...",
-                        color = LocalMonoPalette.current.fg,
+                        color = LocalMonoPalette.current.activePillFg,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -234,7 +234,7 @@ fun SyncedLyricsView(
                                 Icon(
                                     imageVector = if (result.timingType.isWordLevel) Icons.Rounded.AutoAwesome else Icons.Rounded.Lyrics,
                                     contentDescription = null,
-                                    tint = if (result.timingType.isWordLevel) GlassPalette.AccentCyan else Color.White,
+                                    tint = LocalMonoPalette.current.fg,
                                     modifier = Modifier.size(14.dp),
                                 )
                                 Spacer(Modifier.width(6.dp))
@@ -253,7 +253,7 @@ fun SyncedLyricsView(
                             }
                         } else if (!lyricsState.completed) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                CircularProgressIndicator(color = GlassPalette.AccentCyan, strokeWidth = 2.dp, modifier = Modifier.size(13.dp))
+                                CircularProgressIndicator(color = LocalMonoPalette.current.fg, strokeWidth = 2.dp, modifier = Modifier.size(13.dp))
                                 Spacer(Modifier.width(7.dp))
                                 Text("Trying ${lyricsState.tryingSource?.displayName ?: "sources"}...", color = LocalMonoPalette.current.fg.copy(alpha = 0.85f), fontSize = 12.sp)
                             }
@@ -325,16 +325,16 @@ fun SyncedLyricsView(
                             }
 
                             if (isTransforming) {
-                                CircularProgressIndicator(color = GlassPalette.AccentCyan, strokeWidth = 1.8.dp, modifier = Modifier.size(14.dp))
+                                CircularProgressIndicator(color = LocalMonoPalette.current.fg, strokeWidth = 1.8.dp, modifier = Modifier.size(14.dp))
                             }
 
                             if (result.timingType.isSynced) {
                                 Row(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(50))
-                                        .background(GlassPalette.CardFill)
+                                        .background(LocalMonoPalette.current.cardFillBrush)
                                         .liquidGlassGlint(topLeftAlpha = 0.35f, bottomRightAlpha = 0.12f)
-                                        .border(1.dp, GlassPalette.SoftRim, RoundedCornerShape(50))
+                                        .border(0.9.dp, LocalMonoPalette.current.softRimBrush, RoundedCornerShape(50))
                                         .padding(horizontal = 6.dp, vertical = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
@@ -526,7 +526,7 @@ fun SyncedLyricsView(
                             val color by animateColorAsState(
                                 targetValue = when {
                                     result.timingType == LyricTimingType.PLAIN -> LocalMonoPalette.current.fg.copy(alpha = 0.95f)
-                                    isCurrent -> Color.White
+                                    isCurrent -> LocalMonoPalette.current.fg
                                     else -> LocalMonoPalette.current.fg.copy(alpha = 0.95f)
                                 },
                                 animationSpec = tween(220),
@@ -597,7 +597,7 @@ fun SyncedLyricsView(
                             Text(" · submitted by ", color = LocalMonoPalette.current.fg.copy(alpha = 0.5f), fontSize = 12.sp)
                             Text(
                                 text = attr.submitterName,
-                                color = GlassPalette.AccentSky,
+                                color = LocalMonoPalette.current.fgSecondary,
                                 fontSize = 12.sp,
                                 textDecoration = if (attr.submitterUrl != null) TextDecoration.Underline else TextDecoration.None,
                                 modifier = Modifier.clickable(enabled = attr.submitterUrl != null) {
@@ -609,7 +609,7 @@ fun SyncedLyricsView(
                 }
                 if (!lyricsState.completed && lyricsState.tryingSource != null) {
                     Spacer(Modifier.height(8.dp))
-                    Text("Checking ${lyricsState.tryingSource.displayName} for syllable timing...", color = GlassPalette.AccentSky, fontSize = 11.5.sp)
+                    Text("Checking ${lyricsState.tryingSource.displayName} for syllable timing...", color = LocalMonoPalette.current.fgSecondary, fontSize = 11.5.sp)
                 }
             }
         }
@@ -702,13 +702,9 @@ private fun LyricsVersionsDialog(
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp)
                 .clip(RoundedCornerShape(28.dp))
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color(0xF51A1A1D), Color(0xF80A0A0C), Color(0xFA050507))
-                    )
-                )
-                .liquidGlassGlint(topLeftAlpha = 0.42f, bottomRightAlpha = 0.18f)
-                .border(1.1.dp, GlassPalette.CardRim, RoundedCornerShape(28.dp)),
+                .background(LocalMonoPalette.current.dialogFillBrush)
+                .liquidGlassGlint(topLeftAlpha = 0.28f, bottomRightAlpha = 0.12f)
+                .border(1.dp, LocalMonoPalette.current.cardRimBrush, RoundedCornerShape(28.dp)),
         ) {
             Column(
                 modifier = Modifier
@@ -741,7 +737,7 @@ private fun LyricsVersionsDialog(
                 ) {
                     if (isStillSearching) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            CircularProgressIndicator(color = GlassPalette.AccentCyan, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                            CircularProgressIndicator(color = LocalMonoPalette.current.fg, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(10.dp))
                             Text("Searching sources...", color = LocalMonoPalette.current.fg.copy(alpha = 0.85f), fontSize = 13.5.sp)
                         }
@@ -763,15 +759,15 @@ private fun LyricsVersionsDialog(
                             LyricTimingType.PLAIN -> "PLAIN"
                         }
                         val timingColor = when (altRes.timingType) {
-                            LyricTimingType.SYLLABLE -> GlassPalette.AccentCyan
-                            LyricTimingType.WORD -> Color(0xFFD4D4D8)
+                            LyricTimingType.SYLLABLE -> LocalMonoPalette.current.fg
+                            LyricTimingType.WORD -> LocalMonoPalette.current.fgSecondary
                             LyricTimingType.LINE -> LocalMonoPalette.current.fg.copy(alpha = 0.78f)
                             LyricTimingType.PLAIN -> LocalMonoPalette.current.fg.copy(alpha = 0.5f)
                         }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(if (isActive) Color(0x26FFFFFF) else Color.Transparent)
+                                .background(if (isActive) LocalMonoPalette.current.fg.copy(alpha = 0.09f) else Color.Transparent)
                                 .clickable { onSelect(srcId) }
                                 .padding(horizontal = 20.dp, vertical = 14.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -801,7 +797,7 @@ private fun LyricsVersionsDialog(
                                     if (isRecommended) {
                                         Text(
                                             text = "Recommended",
-                                            color = GlassPalette.LiveGreen,
+                                            color = LocalMonoPalette.current.fg,
                                             fontSize = 10.5.sp,
                                             fontWeight = FontWeight.SemiBold,
                                         )
@@ -819,7 +815,7 @@ private fun LyricsVersionsDialog(
                                 Icon(
                                     Icons.Rounded.Check,
                                     contentDescription = "Selected",
-                                    tint = GlassPalette.AccentCyan,
+                                    tint = LocalMonoPalette.current.fg,
                                     modifier = Modifier.size(20.dp),
                                 )
                             }
@@ -835,7 +831,7 @@ private fun LyricsVersionsDialog(
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    CircularProgressIndicator(color = GlassPalette.AccentCyan, strokeWidth = 1.6.dp, modifier = Modifier.size(12.dp))
+                    CircularProgressIndicator(color = LocalMonoPalette.current.fg, strokeWidth = 1.6.dp, modifier = Modifier.size(12.dp))
                     Spacer(Modifier.width(7.dp))
                     Text("Checking more sources for syllable lyrics...", color = LocalMonoPalette.current.fg.copy(alpha = 0.65f), fontSize = 11.5.sp)
                 }
@@ -869,7 +865,7 @@ private fun LyricsVersionsDialog(
                         .padding(vertical = 15.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("Done", color = GlassPalette.AccentCyan, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Done", color = LocalMonoPalette.current.fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -976,8 +972,8 @@ private fun SyllableKaraokeLine(
                         val stop = progress.coerceIn(0.01f, 0.96f)
                         val featherEnd = (stop + 0.10f).coerceAtMost(1f)
                         val brush = Brush.horizontalGradient(
-                            0.0f to Color.White,
-                            stop to Color.White,
+                            0.0f to LocalMonoPalette.current.fg,
+                            stop to LocalMonoPalette.current.fg,
                             featherEnd to unfilled,
                             1.0f to unfilled,
                         )
@@ -993,7 +989,7 @@ private fun SyllableKaraokeLine(
                     } else {
                         Text(
                             text = w.text,
-                            color = if (isDone) Color.White else unfilled,
+                            color = if (isDone) LocalMonoPalette.current.fg else unfilled,
                             fontSize = fontSize,
                             fontWeight = FontWeight.Bold,
                             fontStyle = fontStyle,

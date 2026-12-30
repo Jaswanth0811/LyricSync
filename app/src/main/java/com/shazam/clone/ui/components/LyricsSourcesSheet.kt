@@ -142,7 +142,7 @@ fun LyricsSourcesDialog(
                                 .offset { IntOffset(0, offsetY) }
                                 .shadow(elevation)
                                 .background(
-                                    if (isDragging) Color(0xFF28282C) else Color.Transparent
+                                    if (isDragging) LocalMonoPalette.current.fg.copy(alpha = 0.1f) else Color.Transparent
                                 )
                                 .clickable {
                                     sources = sources.toMutableList().apply {
@@ -224,7 +224,7 @@ fun LyricsSourcesDialog(
                                 ) {
                                     Text(
                                         text = item.source.displayName,
-                                        color = if (item.enabled) Color.White else LocalMonoPalette.current.fg.copy(alpha = 0.45f),
+                                        color = if (item.enabled) LocalMonoPalette.current.fg else LocalMonoPalette.current.fg.copy(alpha = 0.45f),
                                         fontSize = 15.5.sp,
                                         fontWeight = FontWeight.Medium,
                                     )

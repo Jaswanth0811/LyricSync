@@ -4,13 +4,13 @@ An Android music recognition app built with **Kotlin** and **Jetpack Compose** f
 
 ## Download
 
-The latest prebuilt release APK (**v1.0.0**, `versionCode 14`) is available from [GitHub Releases](https://github.com/Jaswanth0811/LyricSync/releases/latest) and in this repository root as **[`LyricSync.apk`](LyricSync.apk)**.
+The latest prebuilt release APK (**v1.0.1**, `versionCode 15`) is available from [GitHub Releases](https://github.com/Jaswanth0811/LyricSync/releases/latest) and in this repository root as **[`LyricSync.apk`](LyricSync.apk)**.
 
 - **Package:** `com.lyric.sync`
-- **Version:** `1.0.0` (`versionCode = 14`)
+- **Version:** `1.0.1` (`versionCode = 15`)
 - **Min SDK:** Android 7.0 (`API 24`)
 - **Target SDK:** Android 15 (`API 35`)
-- **SHA-256:** `70b1a0fe967ca53d68d884a0e754608411c2b898ea67f0fa01c09968543064f2`
+- **SHA-256:** `220e2688afcba82248fc15c2c17ced8d71f1994dbaaf1b5ae011793f8818ad3a`
 
 > Enable **Install unknown apps** for your file manager/browser on Android to install `LyricSync.apk`. Once installed, future updates download and install directly inside LyricSync without opening a browser.
 

@@ -46,7 +46,7 @@ import java.util.concurrent.ConcurrentHashMap
  */
 object SongInfoRepository {
 
-    private const val MB_USER_AGENT = "LyricSync/1.0.0 (https://github.com/Jaswanth0811/LyricSync; android)"
+    private const val MB_USER_AGENT = "LyricSync/1.0.1 (https://github.com/Jaswanth0811/LyricSync; android)"
     private val GLOBAL_CONNECT_LABELS = setOf(
         // Global Social & Web
         "Official Website",
