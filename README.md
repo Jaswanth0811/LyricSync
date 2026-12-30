@@ -1,125 +1,195 @@
+<div align="center">
+
+<br/>
+<br/>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.png" />
+  <source media="(prefers-color-scheme: light)" srcset="assets/logo-light.png" />
+  <img src="assets/logo-dark.png" alt="LyricSync logo" width="170" />
+</picture>
+
 # LyricSync
 
-An Android music recognition app built with **Kotlin** and **Jetpack Compose** featuring an **iOS Liquid Glass** UI, live captured-song **syllable-by-syllable synced lyrics**, **official TTML romanization & translation**, a **floating Quick Settings Tile overlay**, and **rich artist & group-member profiles**.
+### Music Recognition & Live Syllable-Synced Lyrics for Android
 
-## Download
+<br/>
 
-The latest prebuilt release APK (**v1.0.1**, `versionCode 15`) is available from [GitHub Releases](https://github.com/Jaswanth0811/LyricSync/releases/latest) and in this repository root as **[`LyricSync.apk`](LyricSync.apk)**.
+[![Latest release](https://img.shields.io/github/v/release/Jaswanth0811/LyricSync?style=for-the-badge&labelColor=0d1117&color=e4e4e7)](https://github.com/Jaswanth0811/LyricSync/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/Jaswanth0811/LyricSync/total?style=for-the-badge&labelColor=0d1117&color=a1a1aa)](https://github.com/Jaswanth0811/LyricSync/releases)
+[![Android](https://img.shields.io/badge/Android-7.0%2B-ffffff?style=for-the-badge&labelColor=0d1117&logo=android&logoColor=white)](https://github.com/Jaswanth0811/LyricSync/releases/latest)
+[![Kotlin](https://img.shields.io/badge/Kotlin-Compose-d4d4d8?style=for-the-badge&labelColor=0d1117&logo=kotlin&logoColor=white)](#build)
 
-- **Package:** `com.lyric.sync`
-- **Version:** `1.0.1` (`versionCode = 15`)
-- **Min SDK:** Android 7.0 (`API 24`)
-- **Target SDK:** Android 15 (`API 35`)
-- **SHA-256:** `220e2688afcba82248fc15c2c17ced8d71f1994dbaaf1b5ae011793f8818ad3a`
+<br/>
 
-> Enable **Install unknown apps** for your file manager/browser on Android to install `LyricSync.apk`. Once installed, future updates download and install directly inside LyricSync without opening a browser.
+[**Download**](#download) · [**Features**](#features) · [**Build**](#build) · [**Permissions**](#permissions) · [**Credits**](#credits) · [**Disclaimer**](#disclaimer)
 
-## Features
+</div>
 
-### Music Recognition
-- **On-device Audio Fingerprinting (Free):** Powered by [Songprint](https://github.com/hitenpatel/songprint) (MIT) with no API key required.
-- **Optional Cloud Recognition:** Supports AudD API via your personal token in **Settings**.
-- **Long Sync & Auto Sync:**
-  - **Long Sync** continuously listens until a match is found.
-  - **Auto Sync** (tap-and-hold the home button or toggle in Settings) runs continuous background recognition and posts matched tracks to notifications.
-- **Live Re-sync:** Floating emerald **Re-sync** pill re-listens to the currently playing track and snaps lyrics back to the exact live playback timestamp.
+> [!IMPORTANT]
+> LyricSync is an independent project and is not affiliated with, endorsed by, or connected to Shazam, Apple, Spotify, YouTube, or Google in any way. Use it at your own discretion.
 
-### Synced & Syllable Lyrics
-- **Multi-Source Free Lyrics:** Searches concurrently across BetterLyrics Portato, `lrc.red`, BiniLyrics, BetterLyrics, LyricsPlus, Unison, YouTube captions, YouTube Music, KuGou, LRCLIB, and Genius (prioritizing syllable-synced sources first, with a per-song **Sources** picker and global drag-to-reorder settings).
-- **Official TTML Metadata:** Parses `<head>` `<transliterations>` (preserving millisecond-accurate syllable timings across both `ko-Latn` double-space and `ja-Latn` single-space word boundaries) and English `<translations>` keyed by `lrc:key` / `itunes:key`.
-- **Romanization & Translation Display Order:**
-  - **Romanize OFF:** Original lyrics (main) → Translation below (when Translate is ON).
-  - **Romanize ON:** Romanized lyrics (main, syllable-synced) → Original lyrics (below) → English meaning / preferred-language translation (below original when Translate is ON).
-  - Active **Romanize** and **Translate** pills turn frosted white with dark `#17222B` text/icon when enabled.
-- **Fallback Transliteration:** Google Translate `dt=rm` with per-line retry fallback (for Japanese newline handling) and Android ICU `Any-Latin; Latin-ASCII` offline fallback.
-- **Instrumental Countdown Dots:** Three left-aligned `•••` dots appear only during active `>= 4s` instrumental breaks and disappear cleanly once vocals resume.
-- **Full-Screen Lyrics Toggle:** Dedicated frosted expand button directly above **Re-sync**.
+---
 
-### Floating Pop-Up Overlay (Quick Settings Tile)
-- Launch from Android's **Quick Settings Tile** (`ShazamTileService` / `PopupLaunchActivity`).
-- Translucent **Smoky Grey** Liquid Glass default (`Smoky Grey`, `Slate Mist`, `Soft Pearl` themes in Settings).
-- 6 states: `IDLE`, `LISTEN`, `MATCH`, `FOUND`, `LYRICS` (single-line syllable sweep pill with `•••` break dots and hairline progress), and `CARD` (expandable mini-player).
-- **Lyrics priority in pop-up:** Romanized syllable-synced lyrics first → Original lyrics fallback (never English translation).
+<div align="center">
 
-### In-App Auto-Updater
-- Automatically checks [GitHub Releases](https://github.com/Jaswanth0811/LyricSync/releases) on launch and via **Settings → About → Check for updates**.
-- Displays a Liquid Glass update popup with version diff, file size, and release notes.
-- Downloads `LyricSync.apk` directly **inside the app** with live percentage, MB progress, speed, cancel/retry, and APK signature/size validation (never opens a browser), then installs via `FileProvider`.
+<h1><a id="features"></a>Features</h1>
 
-### Track Info & Artist Profiles
-- **INFO Tab:** Artist hero card at top (with portrait), followed by **Track Information**.
-- **Obsidian Dark Mode Artist Profile:** Full-bleed hero image, verified badge, deduplicated genre pills, **ABOUT** (Wikipedia + DuckDuckGo fallback + `Search Web` link), **TOP TRACKS** (Deezer 30s audio previews), and **CONNECT** (deduplicated global social & streaming links with monochrome SVG brand icons).
-- **Preloaded Photos & Profiles:** Custom Coil `ImageLoader` (`User-Agent` header fixing Wikimedia 403s, 25% memory cache, 64 MB disk cache) plus automatic background preloading of the main artist and all group member profiles while a song plays.
-- **Group-Only `MEMBERS` Flow:**
-  - Displays **MEMBERS** (with member count) strictly on `Group` / `Choir` / `Orchestra` profiles directly above **CONNECT** — never on solo `Person` profiles.
-  - Tap any member avatar to open a **compact member bottom sheet** showing stage name, real name, role badge, `BORN` / `ORIGIN` grid, and short bio loaded live from MusicBrainz and Wikipedia.
-  - Smooth 60/120fps swipe-up gesture (with flick velocity detection, or tap **SWIPE UP FOR PERSONAL PROFILE**) opens the member's full-screen personal profile; swipe down, tap outside, or press Back to dismiss.
+<table>
+  <tr>
+    <td width="50%" valign="top">
 
-## Tech Stack
-- **Language:** Kotlin (JVM 17)
-- **UI:** Jetpack Compose, Material 3, Material Icons Extended, **full Black & White monochrome** theme (`System`, `Light`, and `Dark` in Settings), Haze 1.3.1 (real-time iOS Liquid Glass backdrop blur with adjustable intensity in Settings)
-- **Networking & Images:** OkHttp 4.12, Coil Compose 2.7
-- **Concurrency:** Kotlin Coroutines 1.9
-- **Audio Fingerprinting:** `com.github.hitenpatel:songprint:0.1.0` (via JitPack)
-- **Build:** Gradle 8.8, Android Gradle Plugin 8.5.2, Compose BOM `2024.12.01`
+#### Music Recognition
+- **On-device audio fingerprinting** — powered by [Songprint](https://github.com/hitenpatel/songprint) (free, no API key required).
+- **Optional AudD API** — connect your own token in Settings as an alternate engine.
+- **Long Sync** — continuously listens on the home screen until a song matches.
+- **Auto Sync** — tap and hold the LyricSync button (or toggle in Settings) for continuous background recognition with match notifications.
+- **Live Re-sync** — floating **Re-sync** pill re-listens to the playing track and snaps lyrics back to the exact live timestamp.
 
-## Project Structure
-```text
-app/src/main/java/com/shazam/clone/
-├── data/          # AppUpdater, NetworkClient, Storage, CatalogRepository, SongInfoRepository
-├── lyrics/        # LyricsParsers (TTML/LRC/JSON), LyricsProviders, LyricsRepository, LyricsTransformService
-├── model/         # Data models (TrackItem, LyricLine, ArtistInfo, AppSettings, etc.)
-├── recognition/   # AudioRecognitionEngine, PreviewAudioPlayer
-├── service/       # AutoSyncService, PopupOverlayService, PopupOverlayViews
-└── ui/
-    ├── components/# GlassComponents, SyncedLyricsView, SongInfoView, LyricsSourcesSheet, UpdateDialog, etc.
-    ├── screens/   # Home, Library, Charts, Search, TrackDetail, ArtistProfile, Settings
-    └── theme/     # Theme definitions
-```
+#### Floating Pop-Up & Updates
+- **Quick Settings Tile overlay** — launch a floating song & lyrics bubble over any app from Android's Quick Settings shade.
+- **6 overlay states** — `IDLE`, `LISTEN`, `MATCH`, `FOUND`, `LYRICS` (single-line syllable sweep pill with `•••` break dots), and `CARD` (expandable mini-player).
+- **Pop-up glass presets** — **Smoky Grey**, **Slate Mist**, and **Soft Pearl**, plus **Safe Zone Positioning**.
+- **Built-in auto-updater** — checks GitHub Releases on launch and in Settings, downloads `LyricSync.apk` inside the app with live progress and speed, validates the APK signature/header, and installs via `FileProvider` (no browser required).
 
-## Build from Source
+    </td>
+    <td width="50%" valign="top">
+
+#### Synced & Syllable Lyrics
+- **11 free lyrics sources** — BetterLyrics Portato, `lrc.red`, BiniLyrics, BetterLyrics, LyricsPlus, Unison, YouTube captions, YouTube Music, KuGou, LRCLIB, and Genius.
+- **Syllable timing prioritized** — word/syllable-level sweep highlighting with per-song **Sources** version picker and drag-to-reorder priority in Settings.
+- **Official TTML metadata** — parses `<head>` `<transliterations>` (preserving syllable timings) and `<translations>` keyed by `lrc:key` / `itunes:key`.
+- **Romanize & Translate order** — when **Romanize** is on, romanized lyrics take center stage with original lines below and optional translation underneath; pop-up prioritizes romanized → original.
+- **Instrumental break dots** — three left-aligned `•••` dots appear only during active `≥ 4s` breaks and disappear when vocals resume.
+- **Full-screen lyrics mode** — expand button directly above **Re-sync**.
+
+#### Design & Artist Profiles
+- **Full Black & White monochrome UI** — switch live between **System**, **Light**, and **Dark** themes in Settings with matched system bar icons.
+- **Real-time iOS Liquid Glass blur** — translucent frosted surfaces via [Haze](https://github.com/chrisbanes/haze) (`1.3.1`) on Android 12+ with an adjustable **Glass blur** slider (`0–40 dp`) and live preview in Settings.
+- **Verified Artist & Track Info** — MusicBrainz / Wikidata / Wikipedia-first lookup (`intitle:` verification + strict `strMusicBrainzID` validation on TheAudioDB + exact highest-fan Deezer matching).
+- **Group-only `MEMBERS` flow** — tap any member avatar on a group profile to open the swipe-up preview sheet and expand into their personal profile.
+- **Clean Connect & Top Tracks** — deduplicated global social/streaming links with monochrome brand icons and Deezer 30s audio previews.
+
+    </td>
+  </tr>
+</table>
+
+</div>
+
+---
+
+<div align="center">
+
+<h1><a id="download"></a>Download</h1>
+
+<a href="https://github.com/Jaswanth0811/LyricSync/releases/latest" target="_blank" rel="noopener noreferrer"><img src="https://cdn.jsdelivr.net/gh/JMcrafter26/badges@main/src/assets/supported/android/cozy.svg" alt="Download for Android" height="55"/></a>
+
+Grab the latest APK from the [Releases](https://github.com/Jaswanth0811/LyricSync/releases/latest) page or directly from this repository root as [`LyricSync.apk`](LyricSync.apk).
+
+| Property | Value |
+| --- | --- |
+| **Package** | `com.lyric.sync` |
+| **Latest Version** | `1.0.1` (`versionCode = 15`) |
+| **Compatibility** | Android 7.0 (`API 24`) – Android 15 (`API 35`) |
+| **SHA-256** | `220e2688afcba82248fc15c2c17ced8d71f1994dbaaf1b5ae011793f8818ad3a` |
+
+Sideloading requires enabling **Install unknown apps** for whichever app you download it with. Once installed, future updates download and install directly inside LyricSync.
+
+</div>
+
+---
+
+<div align="center">
+
+<h1><a id="build"></a>Build from Source</h1>
+
+</div>
 
 ### Requirements
 - Android Studio / JDK 17
 - Android SDK Platform 35 (`compileSdk = 35`) and Build Tools `35.0.0`
 
-### Build Release APK
+### Compile Release APK
 ```bash
 gradle assembleRelease --no-daemon
 ```
-The compiled APK will be generated at:
-`app/build/outputs/apk/release/app-release.apk`
+Output APK: `app/build/outputs/apk/release/app-release.apk`
 
-### Release Signing Setup
-`app/build.gradle.kts` reads a permanent release signing key from either **environment variables** (`KEYSTORE_FILE`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`) or a local **`keystore.properties`** file (gitignored). If neither is present, builds fall back to debug signing so contributors can still compile locally.
+<details>
+<summary><b>Release Signing Setup</b></summary>
 
-1. Generate your permanent release keystore once (keep a safe backup — **never** commit it):
-   ```bash
-   keytool -genkeypair -v -keystore release.jks \
-     -storetype PKCS12 -keyalg RSA -keysize 2048 -validity 10000 \
-     -alias lyricsync
-   ```
-2. Copy [`keystore.properties.example`](keystore.properties.example) to `keystore.properties` and fill in your passwords/alias:
-   ```bash
-   cp keystore.properties.example keystore.properties
-   ```
-3. Build your signed release APK:
-   ```bash
-   gradle assembleRelease --no-daemon
-   ```
-4. *(Important)* Always sign every future release with the **exact same keystore**. Switching from debug signing to a release keystore requires existing users to uninstall and reinstall once, after which in-app updates will install seamlessly.
+`app/build.gradle.kts` reads a release signing key from either environment variables (`KEYSTORE_FILE`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`) or a local gitignored `keystore.properties` file. If neither is configured, builds fall back to debug signing.
 
-## Permissions Used
-- `INTERNET` / `ACCESS_NETWORK_STATE` — lyrics, catalog, artist metadata, recognition, and in-app updates
-- `RECORD_AUDIO` — song recognition and live re-sync
-- `FOREGROUND_SERVICE` / `FOREGROUND_SERVICE_MICROPHONE` — **Auto Sync** and floating pop-up listening
-- `SYSTEM_ALERT_WINDOW` — floating Liquid Glass pop-up overlay
-- `REQUEST_INSTALL_PACKAGES` — in-app APK updater installation via `FileProvider`
-- `POST_NOTIFICATIONS` — **Auto Sync** match notifications (Android 13+)
-- `VIBRATE` — optional haptic feedback
+```bash
+keytool -genkeypair -v -keystore release.jks \
+  -storetype PKCS12 -keyalg RSA -keysize 2048 -validity 10000 \
+  -alias lyricsync
+cp keystore.properties.example keystore.properties
+gradle assembleRelease --no-daemon
+```
 
-## Credits & Free Data Sources
-- Audio recognition: Songprint (MIT), optional AudD API
-- Catalog & charts: Apple iTunes Search & RSS
-- Lyrics: BetterLyrics Portato, `lrc.red`, BiniLyrics, BetterLyrics, LyricsPlus, Unison, YouTube captions, YouTube Music, KuGou, LRCLIB, Genius
-- Artist metadata & links: MusicBrainz WS/2, Wikipedia API, TheAudioDB, Deezer API, DuckDuckGo Instant Answer
+> Never commit `.jks`, `.keystore`, `*.p12`, `*.pfx`, or `keystore.properties`. Keep the same keystore across future releases so in-app updates install cleanly over previous builds.
+
+</details>
+
+<details>
+<summary><b>Project Structure</b></summary>
+
+```text
+app/src/main/java/com/shazam/clone/
+├── data/          # AppUpdater, NetworkClient, Storage, CatalogRepository, SongInfoRepository
+├── lyrics/        # LyricsParsers (TTML/LRC/JSON), LyricsProviders, LyricsRepository, LyricsTransformService
+├── model/         # Data models (TrackItem, LyricLine, ArtistInfo, AppSettings, AppThemeMode, etc.)
+├── recognition/   # AudioRecognitionEngine, PreviewAudioPlayer
+├── service/       # AutoSyncService, PopupOverlayService, PopupOverlayViews
+└── ui/
+    ├── components/# GlassComponents, ShazamButton, SyncedLyricsView, SongInfoView, LyricsSourcesSheet, UpdateDialog
+    ├── screens/   # Home, Library, Charts, Search, TrackDetail, ArtistProfile, Settings
+    └── theme/     # Theme (MonoPalette, Dark/Light/System)
+```
+
+</details>
+
+---
+
+<div align="center">
+
+<h1><a id="permissions"></a>Permissions</h1>
+
+| Permission | Purpose |
+| --- | --- |
+| `INTERNET` / `ACCESS_NETWORK_STATE` | Lyrics, catalog, artist metadata, recognition, and in-app updates |
+| `RECORD_AUDIO` | Song recognition and live re-sync |
+| `FOREGROUND_SERVICE` / `FOREGROUND_SERVICE_MICROPHONE` | **Auto Sync** and floating pop-up listening |
+| `SYSTEM_ALERT_WINDOW` | Floating Liquid Glass pop-up overlay |
+| `REQUEST_INSTALL_PACKAGES` | In-app APK updater installation via `FileProvider` |
+| `POST_NOTIFICATIONS` | **Auto Sync** match notifications (Android 13+) |
+| `VIBRATE` | Optional haptic feedback |
+
+</div>
+
+---
+
+<div align="center">
+
+<h1><a id="credits"></a>Credits & Sources</h1>
+
+| Category | Sources |
+| --- | --- |
+| **Audio Recognition** | [Songprint](https://github.com/hitenpatel/songprint) (MIT), optional AudD API |
+| **Catalog & Charts** | Apple iTunes Search & RSS |
+| **Lyrics Providers** | BetterLyrics Portato, [`lrc.red`](https://lrc.red), BiniLyrics, BetterLyrics, LyricsPlus, Unison, YouTube captions, YouTube Music, KuGou, [LRCLIB](https://lrclib.net), [Genius](https://genius.com) |
+| **Artist Info & Links** | [MusicBrainz](https://musicbrainz.org) WS/2, [Wikidata](https://www.wikidata.org), [Wikipedia](https://en.wikipedia.org), TheAudioDB, Deezer API, DuckDuckGo Instant Answer |
+| **UI & Libraries** | Jetpack Compose, Material 3, [Haze](https://github.com/chrisbanes/haze) 1.3.1, OkHttp 4.12, Coil 2.7 |
+
+</div>
+
+---
+
+<div align="center">
+
+<h1><a id="disclaimer"></a>Disclaimer</h1>
+
+LyricSync is an independent, non-commercial Android app built for personal music discovery and lyric viewing. It does **not** host, upload, or store copyrighted audio or lyric files — all metadata, artwork, previews, and lyrics are fetched directly from public third-party APIs and user-configured sources. Users are responsible for complying with applicable copyright laws and third-party terms of service.
+
+</div>
