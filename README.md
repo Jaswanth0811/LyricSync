@@ -6,11 +6,11 @@ An Android music recognition app built with **Kotlin** and **Jetpack Compose** f
 
 The latest prebuilt release APK (**v1.0**, `versionCode 11`) is available from [GitHub Releases](https://github.com/Jaswanth0811/LyricSync/releases/latest) and in this repository root as **[`LyricSync.apk`](LyricSync.apk)**.
 
-- **Package:** `com.shazam.clone`
+- **Package:** `com.lyric.sync`
 - **Version:** `1.0` (`versionCode = 11`)
 - **Min SDK:** Android 7.0 (`API 24`)
 - **Target SDK:** Android 15 (`API 35`)
-- **SHA-256:** `2e92f03117aa0318420c4051fd7306c7e01322cb5dc2dd36ab29423d0cd3d183`
+- **SHA-256:** `774a3cf759b4a1cf89270468986aab43d77779c1eb94710d054a5a5ef577d91c`
 
 > Enable **Install unknown apps** for your file manager/browser on Android to install `LyricSync.apk`. Once installed, future updates download and install directly inside LyricSync without opening a browser.
 
@@ -90,7 +90,24 @@ gradle assembleRelease --no-daemon
 The compiled APK will be generated at:
 `app/build/outputs/apk/release/app-release.apk`
 
-> Note: `app/build.gradle.kts` currently signs `release` builds with the local debug signing config for personal sideloading. Configure your own release keystore before publishing to any app store.
+### Release Signing Setup
+`app/build.gradle.kts` reads a permanent release signing key from either **environment variables** (`KEYSTORE_FILE`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`) or a local **`keystore.properties`** file (gitignored). If neither is present, builds fall back to debug signing so contributors can still compile locally.
+
+1. Generate your permanent release keystore once (keep a safe backup — **never** commit it):
+   ```bash
+   keytool -genkeypair -v -keystore release.jks \
+     -storetype PKCS12 -keyalg RSA -keysize 2048 -validity 10000 \
+     -alias lyricsync
+   ```
+2. Copy [`keystore.properties.example`](keystore.properties.example) to `keystore.properties` and fill in your passwords/alias:
+   ```bash
+   cp keystore.properties.example keystore.properties
+   ```
+3. Build your signed release APK:
+   ```bash
+   gradle assembleRelease --no-daemon
+   ```
+4. *(Important)* Always sign every future release with the **exact same keystore**. Switching from debug signing to a release keystore requires existing users to uninstall and reinstall once, after which in-app updates will install seamlessly.
 
 ## Permissions Used
 - `INTERNET` / `ACCESS_NETWORK_STATE` — lyrics, catalog, artist metadata, recognition, and in-app updates

@@ -259,8 +259,8 @@ class AutoSyncService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
-        const val ACTION_START = "com.shazam.clone.action.START_AUTO_SYNC"
-        const val ACTION_STOP = "com.shazam.clone.action.STOP_AUTO_SYNC"
+        const val ACTION_START = "com.lyric.sync.action.START_AUTO_SYNC"
+        const val ACTION_STOP = "com.lyric.sync.action.STOP_AUTO_SYNC"
         private const val CHANNEL_STATUS = "lyricsync_auto_sync"
         private const val CHANNEL_MATCHES = "lyricsync_matches"
         private const val NOTIF_ID_STATUS = 4101

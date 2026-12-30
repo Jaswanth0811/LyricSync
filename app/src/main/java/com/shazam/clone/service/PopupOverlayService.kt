@@ -1350,8 +1350,8 @@ class PopupOverlayService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
-        const val ACTION_START = "com.shazam.clone.action.START_POPUP"
-        const val ACTION_STOP = "com.shazam.clone.action.STOP_POPUP"
+        const val ACTION_START = "com.lyric.sync.action.START_POPUP"
+        const val ACTION_STOP = "com.lyric.sync.action.STOP_POPUP"
         private const val CHANNEL_ID = "lyricsync_popup"
         private const val NOTIF_ID = 4201
 
