@@ -1,7 +1,7 @@
 import Foundation
 
 enum LyricsService {
-    private static let userAgent = "LyricSync-iOS/1.0.1 (https://github.com/Jaswanth0811/LyricSync; iOS)"
+    private static let userAgent = "LyricSync-iOS/1.0.2 (https://github.com/Jaswanth0811/LyricSync; iOS)"
 
     static func fetchBestLyrics(
         track: TrackItem,

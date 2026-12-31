@@ -1,7 +1,7 @@
 import Foundation
 
 enum ApiKeyVerifier {
-    static let userAgent = "LyricSync-iOS/1.0.1 (https://github.com/Jaswanth0811/LyricSync; iOS)"
+    static let userAgent = "LyricSync-iOS/1.0.2 (https://github.com/Jaswanth0811/LyricSync; iOS)"
 
     static func verify(kind: ApiKeyKind, rawKey: String) async -> ApiKeyVerifyState {
         let key = rawKey.trimmingCharacters(in: .whitespacesAndNewlines)
