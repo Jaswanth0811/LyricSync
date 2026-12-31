@@ -434,8 +434,12 @@ enum LyricsService {
         var out: [String] = []
         for chunk in chunkLines(lines, maxChars: 700) {
             let joined = chunk.joined(separator: "\n")
-            let body = await postForm("https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=en&dt=rm", text: joined)
-                ?? await postForm("https://translate.googleapis.com/translate_a/single?client=dict-chrome-ex&sl=auto&tl=en&dt=rm", text: joined)
+            let body: String?
+            if let first = await postForm("https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=en&dt=rm", text: joined) {
+                body = first
+            } else {
+                body = await postForm("https://translate.googleapis.com/translate_a/single?client=dict-chrome-ex&sl=auto&tl=en&dt=rm", text: joined)
+            }
             if let body, let raw = parseGoogleSingleText(body, romanize: true) {
                 let split = raw.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
                 if split.count == chunk.count {
