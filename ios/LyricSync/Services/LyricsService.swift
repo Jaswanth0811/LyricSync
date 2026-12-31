@@ -13,7 +13,12 @@ enum LyricsService {
         if let forcedSource {
             onProgress(forcedSource, found)
             let cached = StorageService.shared.loadCachedLyrics(trackKey: track.cacheKey, source: forcedSource)
-            let res = cached ?? await fetch(source: forcedSource, track: track, betterLyricsKey: settings.betterLyricsApiKey)
+            let res: LyricsResult?
+            if let cached {
+                res = cached
+            } else {
+                res = await fetch(source: forcedSource, track: track, betterLyricsKey: settings.betterLyricsApiKey)
+            }
             if let res {
                 StorageService.shared.saveCachedLyrics(trackKey: track.cacheKey, source: forcedSource, result: res)
                 found[forcedSource] = res
