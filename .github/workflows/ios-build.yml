@@ -1,0 +1,57 @@
+name: Build iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios-build.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Build unsigned Release app
+        working-directory: ios
+        run: |
+          xcodebuild \
+            -project LyricSync.xcodeproj \
+            -scheme LyricSync \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            clean build
+
+      - name: Package LyricSync-iOS.ipa
+        working-directory: ios
+        run: |
+          mkdir -p ipa_out/Payload
+          cp -r build/Build/Products/Release-iphoneos/LyricSync.app ipa_out/Payload/
+          cd ipa_out
+          zip -r ../LyricSync-iOS.ipa Payload
+          ls -lh ../LyricSync-iOS.ipa
+
+      - name: Upload LyricSync-iOS.ipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LyricSync-iOS
+          path: ios/LyricSync-iOS.ipa
+          if-no-files-found: error

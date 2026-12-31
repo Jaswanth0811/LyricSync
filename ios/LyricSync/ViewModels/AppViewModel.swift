@@ -1,0 +1,283 @@
+import Foundation
+import SwiftUI
+
+@MainActor
+final class AppViewModel: ObservableObject {
+    @Published var selectedTab: AppTab = .home
+    @Published var settings: AppSettings = StorageService.shared.loadSettings()
+    @Published var history: [TrackItem] = StorageService.shared.loadHistory()
+    @Published var charts: [TrackItem] = []
+    @Published var searchResults: [TrackItem] = []
+    @Published var searchQuery: String = ""
+    @Published var isSearching: Bool = false
+
+    // Recognition state
+    @Published var isListening: Bool = false
+    @Published var isResyncing: Bool = false
+    @Published var listeningPhase: String = "Tap to LyricSync"
+    @Published var amplitude: Float = 0
+    @Published var statusError: String? = nil
+
+    // Active track sheet
+    @Published var activeTrack: TrackItem? = nil
+    @Published var lyrics: LyricsResult? = nil
+    @Published var rawLyrics: LyricsResult? = nil
+    @Published var allLyricsVersions: [LyricsSourceId: LyricsResult] = [:]
+    @Published var tryingSource: LyricsSourceId? = nil
+    @Published var isLoadingLyrics: Bool = false
+    @Published var songInfo: SongInfoData? = nil
+    @Published var currentPositionMs: Int = 0
+    @Published var lyricsOffsetMs: Int = 0
+    @Published var isFullScreenLyrics: Bool = false
+
+    // Artist profile stack
+    @Published var activeArtist: ArtistInfo? = nil
+    @Published var isLoadingArtist: Bool = false
+
+    private let recognizer = AudioRecognitionService()
+    private var listenTask: Task<Void, Never>? = nil
+    private var lyricsTask: Task<Void, Never>? = nil
+    private var clockTask: Task<Void, Never>? = nil
+    private var trackStartDate: Date = Date()
+    private var trackBaseOffsetMs: Int = 0
+
+    init() {
+        Task { await loadCharts() }
+    }
+
+    var preferredColorScheme: ColorScheme? {
+        switch settings.themeMode {
+        case .system: return nil
+        case .light: return .light
+        case .dark: return .dark
+        }
+    }
+
+    func updateSettings(_ updated: AppSettings) {
+        let prevRom = settings.showRomanization
+        let prevTrans = settings.showTranslation
+        let prevLang = settings.translationLanguageCode
+        let prevRegion = settings.chartCountryCode
+        settings = updated
+        StorageService.shared.saveSettings(updated)
+
+        if prevRom != updated.showRomanization || prevTrans != updated.showTranslation || prevLang != updated.translationLanguageCode {
+            Task { await refreshTransforms() }
+        }
+        if prevRegion != updated.chartCountryCode {
+            Task { await loadCharts() }
+        }
+    }
+
+    func toggleListen() {
+        if isListening {
+            stopListening()
+        } else {
+            startListening(isResync: false)
+        }
+    }
+
+    func stopListening() {
+        listenTask?.cancel()
+        listenTask = nil
+        recognizer.cancel()
+        isListening = false
+        isResyncing = false
+        amplitude = 0
+        listeningPhase = "Tap to LyricSync"
+    }
+
+    func startResync() {
+        guard let _ = activeTrack, !isResyncing else { return }
+        startListening(isResync: true)
+    }
+
+    private func startListening(isResync: Bool) {
+        stopListening()
+        statusError = nil
+        isListening = true
+        isResyncing = isResync
+        listeningPhase = isResync ? "Re-syncing live audio..." : "Listening for music"
+
+        listenTask = Task {
+            repeat {
+                let outcome = await recognizer.listenAndRecognize(
+                    engineType: settings.recognitionEngine,
+                    auddApiToken: settings.auddApiToken,
+                    maxSeconds: isResync ? 8 : 11,
+                    isResync: isResync,
+                    onAmplitude: { [weak self] lvl in self?.amplitude = lvl },
+                    onPhase: { [weak self] phase in self?.listeningPhase = phase }
+                )
+                if Task.isCancelled { break }
+                switch outcome {
+                case .matched(let matched):
+                    isListening = false
+                    isResyncing = false
+                    amplitude = 0
+                    if isResync, var existing = activeTrack, existing.title.caseInsensitiveCompare(matched.title) == .orderedSame {
+                        existing.recognizedOffsetSec = matched.recognizedOffsetSec
+                        existing.recognizedAnchorDate = matched.recognizedAnchorDate
+                        activeTrack = existing
+                        anchorClock(to: existing)
+                    } else {
+                        openTrack(matched, saveToHistory: true)
+                    }
+                    return
+                case .noMatch:
+                    if !settings.longSyncEnabled || isResync {
+                        isListening = false
+                        isResyncing = false
+                        amplitude = 0
+                        listeningPhase = "No match found. Tap to retry."
+                        return
+                    }
+                    listeningPhase = "Long Sync · listening again..."
+                case .error(let msg):
+                    isListening = false
+                    isResyncing = false
+                    amplitude = 0
+                    statusError = msg
+                    listeningPhase = "Tap to LyricSync"
+                    return
+                }
+            } while !Task.isCancelled && settings.longSyncEnabled && !isResync
+        }
+    }
+
+    func openTrack(_ track: TrackItem, saveToHistory: Bool = false) {
+        recognizer.stopPreview()
+        activeTrack = track
+        lyrics = nil
+        rawLyrics = nil
+        allLyricsVersions = [:]
+        lyricsOffsetMs = 0
+        isFullScreenLyrics = false
+        songInfo = SongInfoData(isLoading: true, trackTitle: track.title, artistName: track.artist, album: track.album, releaseDate: track.releaseDate, durationMs: track.durationMs, isrc: track.isrc, genre: track.genre)
+
+        if saveToHistory {
+            history.removeAll { $0.cacheKey == track.cacheKey }
+            history.insert(track, at: 0)
+            StorageService.shared.saveHistory(history)
+        }
+
+        anchorClock(to: track)
+        fetchLyrics(for: track, forcedSource: nil)
+        Task {
+            let info = await SongInfoService.fetchSongInfo(track: track)
+            if activeTrack?.id == track.id {
+                songInfo = info
+            }
+        }
+    }
+
+    func closeTrack() {
+        clockTask?.cancel()
+        lyricsTask?.cancel()
+        recognizer.stopPreview()
+        activeTrack = nil
+        isFullScreenLyrics = false
+    }
+
+    func fetchLyrics(for track: TrackItem, forcedSource: LyricsSourceId?) {
+        lyricsTask?.cancel()
+        isLoadingLyrics = true
+        lyricsTask = Task {
+            let res = await LyricsService.fetchBestLyrics(
+                track: track,
+                settings: settings,
+                forcedSource: forcedSource,
+                onProgress: { [weak self] src, found in
+                    Task { @MainActor in
+                        self?.tryingSource = src
+                        self?.allLyricsVersions = found
+                    }
+                }
+            )
+            if Task.isCancelled { return }
+            allLyricsVersions = res.all
+            rawLyrics = res.best
+            tryingSource = nil
+            isLoadingLyrics = false
+            await refreshTransforms()
+        }
+    }
+
+    func selectLyricsSource(_ source: LyricsSourceId) {
+        guard let track = activeTrack else { return }
+        if let cached = allLyricsVersions[source] {
+            rawLyrics = cached
+            Task { await refreshTransforms() }
+        } else {
+            fetchLyrics(for: track, forcedSource: source)
+        }
+    }
+
+    func refreshTransforms() async {
+        guard let raw = rawLyrics else {
+            lyrics = nil
+            return
+        }
+        lyrics = await LyricsService.enrichTransforms(
+            result: raw,
+            romanize: settings.showRomanization,
+            translate: settings.showTranslation,
+            targetLang: settings.translationLanguageCode
+        )
+    }
+
+    private func anchorClock(to track: TrackItem) {
+        clockTask?.cancel()
+        if track.isLiveCapture, let anchor = track.recognizedAnchorDate {
+            trackBaseOffsetMs = Int(track.recognizedOffsetSec * 1000)
+            trackStartDate = anchor
+        } else {
+            trackBaseOffsetMs = 0
+            trackStartDate = Date()
+        }
+        clockTask = Task {
+            while !Task.isCancelled {
+                let elapsedMs = Int(Date().timeIntervalSince(trackStartDate) * 1000)
+                currentPositionMs = max(0, trackBaseOffsetMs + elapsedMs + lyricsOffsetMs)
+                try? await Task.sleep(nanoseconds: 50_000_000)
+            }
+        }
+    }
+
+    func playPreview(_ track: TrackItem) {
+        recognizer.playPreview(urlString: track.previewUrl)
+    }
+
+    func stopPreview() {
+        recognizer.stopPreview()
+    }
+
+    func openArtist(name: String, mbId: String = "") {
+        isLoadingArtist = true
+        activeArtist = ArtistInfo(name: name, mbArtistId: mbId)
+        Task {
+            let loaded = await SongInfoService.fetchArtistProfile(name: name, mbIdHint: mbId)
+            activeArtist = loaded
+            isLoadingArtist = false
+        }
+    }
+
+    func loadCharts() async {
+        charts = await SongInfoService.fetchCharts(countryCode: settings.chartCountryCode, limit: 25)
+    }
+
+    func performSearch() async {
+        isSearching = true
+        searchResults = await SongInfoService.searchTracks(query: searchQuery, limit: 20)
+        isSearching = false
+    }
+
+    func clearHistory() {
+        history = []
+        StorageService.shared.clearHistory()
+    }
+
+    func clearLyricsCache() {
+        StorageService.shared.clearLyricsCache()
+    }
+}
