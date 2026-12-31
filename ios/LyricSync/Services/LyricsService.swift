@@ -344,53 +344,170 @@ enum LyricsService {
         return LyricsResult(source: source, attributionLabel: label, attributionUrl: url, timingType: .plain, lines: lines)
     }
 
-    // MARK: - Romanization & Translation (Free Google Translate endpoint)
+    // MARK: - Romanization & Translation (Chunked POST + fallback endpoints)
+    private static func formEncode(_ s: String) -> String {
+        var allowed = CharacterSet.alphanumerics
+        allowed.insert(charactersIn: "-._*")
+        return s.addingPercentEncoding(withAllowedCharacters: allowed)?
+            .replacingOccurrences(of: "%20", with: "+") ?? s
+    }
+
+    private static func postForm(_ urlStr: String, text: String) async -> String? {
+        guard let url = URL(string: urlStr) else { return nil }
+        var req = URLRequest(url: url, timeoutInterval: 10)
+        req.httpMethod = "POST"
+        req.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1", forHTTPHeaderField: "User-Agent")
+        req.setValue("application/x-www-form-urlencoded; charset=utf-8", forHTTPHeaderField: "Content-Type")
+        req.httpBody = "q=\(formEncode(text))".data(using: .utf8)
+        guard let (data, resp) = try? await URLSession.shared.data(for: req),
+              let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+              let body = String(data: data, encoding: .utf8),
+              !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return nil
+        }
+        return body
+    }
+
+    private static func chunkLines(_ lines: [String], maxChars: Int = 700) -> [[String]] {
+        var chunks: [[String]] = []
+        var cur: [String] = []
+        var len = 0
+        for line in lines {
+            if !cur.isEmpty && len + line.count + 1 > maxChars {
+                chunks.append(cur)
+                cur = []
+                len = 0
+            }
+            cur.append(line)
+            len += line.count + 1
+        }
+        if !cur.isEmpty { chunks.append(cur) }
+        return chunks
+    }
+
+    private static func parseGoogleSingleText(_ body: String, romanize: Bool) -> String? {
+        guard let data = body.data(using: .utf8),
+              let arr = (try? JSONSerialization.jsonObject(with: data)) as? [Any],
+              let first = arr.first as? [Any] else { return nil }
+        var out = ""
+        for item in first {
+            guard let sub = item as? [Any] else { continue }
+            if romanize {
+                if sub.count >= 4, let r = sub[3] as? String, !r.isEmpty { out += r }
+                else if sub.count >= 3, let r = sub[2] as? String, !r.isEmpty { out += r }
+            } else if let chunk = sub.first as? String {
+                out += chunk
+            }
+        }
+        return out.isEmpty ? nil : out
+    }
+
+    private static func parseClients5Text(_ body: String) -> String? {
+        guard let data = body.data(using: .utf8),
+              let arr = (try? JSONSerialization.jsonObject(with: data)) as? [Any],
+              let first = arr.first else { return nil }
+        if let inner = first as? [Any], let s = inner.first as? String, !s.isEmpty { return s }
+        if let s = first as? String, !s.isEmpty { return s }
+        return nil
+    }
+
+    private static func translateChunk(_ chunk: [String], targetLang: String) async -> [String]? {
+        let joined = chunk.joined(separator: "\n")
+        let encLang = formEncode(targetLang)
+        let endpoints: [(String, Bool)] = [
+            ("https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=\(encLang)&dt=t", false),
+            ("https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=auto&tl=\(encLang)", true),
+            ("https://translate.googleapis.com/translate_a/single?client=dict-chrome-ex&sl=auto&tl=\(encLang)&dt=t", false),
+        ]
+        for (url, isClients5) in endpoints {
+            guard let body = await postForm(url, text: joined) else { continue }
+            let raw = isClients5 ? parseClients5Text(body) : parseGoogleSingleText(body, romanize: false)
+            guard let text = raw else { continue }
+            let split = text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
+            if split.count == chunk.count { return split }
+            if split.count == chunk.count + 1 && split.last?.isEmpty == true { return Array(split.dropLast()) }
+        }
+        return nil
+    }
+
+    private static func fetchRomanizedLines(_ lines: [String]) async -> [String] {
+        var out: [String] = []
+        for chunk in chunkLines(lines, maxChars: 700) {
+            let joined = chunk.joined(separator: "\n")
+            let body = await postForm("https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=en&dt=rm", text: joined)
+                ?? await postForm("https://translate.googleapis.com/translate_a/single?client=dict-chrome-ex&sl=auto&tl=en&dt=rm", text: joined)
+            if let body, let raw = parseGoogleSingleText(body, romanize: true) {
+                let split = raw.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
+                if split.count == chunk.count {
+                    out.append(contentsOf: split.map { $0.trimmingCharacters(in: .whitespaces) })
+                    continue
+                }
+            }
+            // Fallback line-by-line if batch collapses newlines (common for CJK)
+            for line in chunk {
+                let t = line.trimmingCharacters(in: .whitespaces)
+                if t.isEmpty { out.append(""); continue }
+                if let b = await postForm("https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=en&dt=rm", text: t),
+                   let r = parseGoogleSingleText(b, romanize: true) {
+                    out.append(r.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces))
+                } else {
+                    out.append("")
+                }
+            }
+        }
+        return out
+    }
+
+    private static func fetchTranslatedLines(_ lines: [String], targetLang: String) async -> [String] {
+        var out: [String] = []
+        for chunk in chunkLines(lines, maxChars: 750) {
+            if let batch = await translateChunk(chunk, targetLang: targetLang), batch.count == chunk.count {
+                out.append(contentsOf: batch.map { $0.trimmingCharacters(in: .whitespaces) })
+            } else {
+                for line in chunk {
+                    let t = line.trimmingCharacters(in: .whitespaces)
+                    if t.isEmpty { out.append(""); continue }
+                    let one = await translateChunk([t], targetLang: targetLang)?.first?.trimmingCharacters(in: .whitespaces) ?? ""
+                    out.append(one)
+                }
+            }
+        }
+        return out
+    }
+
     static func enrichTransforms(result: LyricsResult, romanize: Bool, translate: Bool, targetLang: String) async -> LyricsResult {
         var copy = result
         guard romanize || translate else { return copy }
         let texts = copy.lines.map { $0.text }
         guard !texts.isEmpty else { return copy }
-        let joined = texts.joined(separator: "\n")
-        let encJoined = enc(joined)
+
+        let romLines: [String]
+        let trLines: [String]
+        if romanize && translate {
+            async let r = fetchRomanizedLines(texts)
+            async let t = fetchTranslatedLines(texts, targetLang: targetLang)
+            (romLines, trLines) = await (r, t)
+        } else if romanize {
+            romLines = await fetchRomanizedLines(texts)
+            trLines = []
+        } else {
+            romLines = []
+            trLines = await fetchTranslatedLines(texts, targetLang: targetLang)
+        }
 
         if romanize {
-            if let body = await getString("https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=en&dt=rm&q=\(encJoined)"),
-               let data = body.data(using: .utf8),
-               let arr = (try? JSONSerialization.jsonObject(with: data)) as? [Any],
-               let first = arr.first as? [Any] {
-                var romStr = ""
-                for item in first {
-                    if let sub = item as? [Any], sub.count >= 4, let r = sub[3] as? String {
-                        romStr += r
-                    }
-                }
-                let romLines = romStr.components(separatedBy: "\n")
-                for i in 0..<min(copy.lines.count, romLines.count) {
-                    let cand = romLines[i].trimmingCharacters(in: .whitespaces)
-                    if !cand.isEmpty && cand.lowercased() != copy.lines[i].text.lowercased() {
-                        copy.lines[i].romanizedText = cand
-                    }
+            for i in 0..<min(copy.lines.count, romLines.count) {
+                let cand = romLines[i].trimmingCharacters(in: .whitespaces)
+                if !cand.isEmpty && cand.lowercased() != copy.lines[i].text.trimmingCharacters(in: .whitespaces).lowercased() {
+                    copy.lines[i].romanizedText = cand
                 }
             }
         }
-
         if translate {
-            if let body = await getString("https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=\(enc(targetLang))&dt=t&q=\(encJoined)"),
-               let data = body.data(using: .utf8),
-               let arr = (try? JSONSerialization.jsonObject(with: data)) as? [Any],
-               let first = arr.first as? [Any] {
-                var trStr = ""
-                for item in first {
-                    if let sub = item as? [Any], let chunk = sub.first as? String {
-                        trStr += chunk
-                    }
-                }
-                let trLines = trStr.components(separatedBy: "\n")
-                for i in 0..<min(copy.lines.count, trLines.count) {
-                    let cand = trLines[i].trimmingCharacters(in: .whitespaces)
-                    if !cand.isEmpty {
-                        copy.lines[i].translatedText = cand
-                    }
+            for i in 0..<min(copy.lines.count, trLines.count) {
+                let cand = trLines[i].trimmingCharacters(in: .whitespaces)
+                if !cand.isEmpty && cand.lowercased() != copy.lines[i].text.trimmingCharacters(in: .whitespaces).lowercased() {
+                    copy.lines[i].translatedText = cand
                 }
             }
         }

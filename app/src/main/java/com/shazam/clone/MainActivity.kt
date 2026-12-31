@@ -40,7 +40,6 @@ import com.shazam.clone.ui.components.LocalGlassBlur
 import com.shazam.clone.ui.components.LyricsSourcesDialog
 import com.shazam.clone.ui.components.UpdateDialog
 import com.shazam.clone.ui.screens.ArtistProfileScreen
-import com.shazam.clone.ui.screens.ArtistsScreen
 import com.shazam.clone.ui.screens.ChartsScreen
 import com.shazam.clone.ui.screens.HomeScreen
 import com.shazam.clone.ui.screens.LibraryScreen
@@ -219,15 +218,6 @@ class MainActivity : ComponentActivity() {
                             onNavigate = { viewModel.navigateTo(it) },
                             onOpenSearch = { viewModel.navigateTo(AppScreen.SEARCH) },
                             onOpenTrack = { viewModel.openTrack(it) },
-                        )
-
-                        AppScreen.ARTISTS -> ArtistsScreen(
-                            history = state.history,
-                            followedArtists = state.followedArtists,
-                            onNavigate = { viewModel.navigateTo(it) },
-                            onOpenSearch = { viewModel.navigateTo(AppScreen.SEARCH) },
-                            onOpenSettings = { viewModel.navigateTo(AppScreen.SETTINGS) },
-                            onOpenArtist = { name, artwork -> viewModel.openArtistByName(name, artwork) },
                         )
 
                         AppScreen.SEARCH -> SearchScreen(

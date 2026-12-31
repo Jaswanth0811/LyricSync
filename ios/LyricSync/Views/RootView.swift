@@ -13,7 +13,6 @@ struct RootView: View {
                 case .home: HomeView(onOpenSearch: { showSearch = true })
                 case .library: LibraryView()
                 case .charts: ChartsView(onOpenSearch: { showSearch = true })
-                case .artists: ArtistsView()
                 case .settings: SettingsView()
                 }
             }

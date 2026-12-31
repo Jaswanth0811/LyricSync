@@ -56,7 +56,7 @@ class LyricsTransformService(private val storage: Storage) {
             return@withContext embedded
         }
 
-        val cacheKey = "$trackKey::${result.source.id}::rm2"
+        val cacheKey = "$trackKey::${result.source.id}::rm3"
         storage.loadTransformCache(cacheKey)?.let { cached ->
             if (cached.size == result.lines.size && cached.any { it.isNotBlank() }) {
                 return@withContext cached
@@ -120,7 +120,7 @@ class LyricsTransformService(private val storage: Storage) {
                 if (nonLatinMissing.isEmpty()) {
                     return@withContext embedded
                 }
-                val cacheKey = "$trackKey::${result.source.id}::tr2::$lang"
+                val cacheKey = "$trackKey::${result.source.id}::tr3::$lang"
                 storage.loadTransformCache(cacheKey)?.let { cached ->
                     if (cached.size == result.lines.size && cached.any { it.isNotBlank() }) {
                         return@withContext cached
@@ -141,7 +141,7 @@ class LyricsTransformService(private val storage: Storage) {
             }
         }
 
-        val cacheKey = "$trackKey::${result.source.id}::tr2::$lang"
+        val cacheKey = "$trackKey::${result.source.id}::tr3::$lang"
         storage.loadTransformCache(cacheKey)?.let { cached ->
             if (cached.size == result.lines.size && cached.any { it.isNotBlank() }) {
                 return@withContext cached
@@ -152,20 +152,37 @@ class LyricsTransformService(private val storage: Storage) {
         val translated = fetchTranslatedInChunks(rawLines, lang) ?: return@withContext null
         if (translated.size == rawLines.size && translated.any { it.isNotBlank() }) {
             storage.saveTransformCache(cacheKey, translated)
+            return@withContext translated
         }
-        translated
+        null
+    }
+
+    private fun postTranslateForm(url: String, text: String): com.shazam.clone.data.HttpResult {
+        val body = okhttp3.FormBody.Builder(Charsets.UTF_8)
+            .add("q", text)
+            .build()
+        return NetworkClient.postBody(
+            url = url,
+            body = body,
+            headers = mapOf(
+                "User-Agent" to "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36",
+                "Accept" to "application/json, text/plain, */*",
+            ),
+        )
     }
 
     private fun fetchRomanizedInChunks(lines: List<String>): List<String>? {
         if (lines.isEmpty()) return emptyList()
         val output = ArrayList<String>(lines.size)
-        val chunks = chunkLines(lines, maxChars = 1200)
+        // Use small char chunks + POST so multi-byte scripts (Tamil/Telugu/Hindi/Korean/Japanese) never hit GET URL limits
+        val chunks = chunkLines(lines, maxChars = 700)
         for (chunk in chunks) {
             val joined = chunk.joinToString("\n")
-            val enc = URLEncoder.encode(joined, "UTF-8")
-            val url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=en&dt=rm&q=$enc"
-            val resp = NetworkClient.getString(url, headers = mapOf("User-Agent" to "Mozilla/5.0"))
-            if (!resp.success || resp.body.isBlank()) {
+            val rmUrlGtx = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=en&dt=rm"
+            val rmUrlExt = "https://translate.googleapis.com/translate_a/single?client=dict-chrome-ex&sl=auto&tl=en&dt=rm"
+            val resp = postTranslateForm(rmUrlGtx, joined).takeIf { it.success && it.body.isNotBlank() }
+                ?: postTranslateForm(rmUrlExt, joined).takeIf { it.success && it.body.isNotBlank() }
+            if (resp == null) {
                 val offline = offlineTransliterate(chunk) ?: return null
                 output.addAll(offline)
                 continue
@@ -191,9 +208,10 @@ class LyricsTransformService(private val storage: Storage) {
     }
 
     private fun fetchSingleRomanizedLine(line: String): String? {
-        val enc = URLEncoder.encode(line.trim(), "UTF-8")
-        val url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=en&dt=rm&q=$enc"
-        val resp = NetworkClient.getString(url, headers = mapOf("User-Agent" to "Mozilla/5.0"))
+        val resp = postTranslateForm(
+            "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=en&dt=rm",
+            line.trim(),
+        )
         if (!resp.success || resp.body.isBlank()) return null
         return parseRomanizationResponse(resp.body)?.replace("\n", " ")?.trim()
     }
@@ -201,29 +219,62 @@ class LyricsTransformService(private val storage: Storage) {
     private fun fetchTranslatedInChunks(lines: List<String>, targetLang: String): List<String>? {
         if (lines.isEmpty()) return emptyList()
         val output = ArrayList<String>(lines.size)
-        val chunks = chunkLines(lines, maxChars = 1400)
-        val targetBase = targetLang.substringBefore("-").lowercase()
-        val hasAnyNonLatin = lines.any { hasNonLatinScript(it) }
+        val encLang = URLEncoder.encode(targetLang, "UTF-8")
+        // Smaller chunks + POST body completely eliminates HTTP 400/414 on Tamil/Telugu/Hindi/Korean/Japanese scripts
+        val chunks = chunkLines(lines, maxChars = 750)
+        var anyChunkSucceeded = false
 
         for (chunk in chunks) {
-            val joined = chunk.joinToString("\n")
-            val enc = URLEncoder.encode(joined, "UTF-8")
-            val url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${URLEncoder.encode(targetLang, "UTF-8")}&dt=t&q=$enc"
-            val resp = NetworkClient.getString(url, headers = mapOf("User-Agent" to "Mozilla/5.0"))
-            if (!resp.success || resp.body.isBlank()) return null
-            val (translatedBlock, detectedLang) = parseTranslationResponse(resp.body) ?: return null
-            val detectedBase = detectedLang.substringBefore("-").lowercase()
-            if (!hasAnyNonLatin && detectedBase.isNotBlank() && detectedBase == targetBase) {
-                // Song is already in the user's preferred language — no redundant duplicate lines
-                return null
-            }
-            val split = translatedBlock.split("\n")
-            for (i in chunk.indices) {
-                val cand = split.getOrNull(i)?.trim().orEmpty()
-                output.add(if (cand.equals(chunk[i].trim(), ignoreCase = true)) "" else cand)
+            val translatedLines = translateChunkWithFallbacks(chunk, encLang)
+            if (translatedLines != null && translatedLines.size == chunk.size) {
+                anyChunkSucceeded = true
+                for (i in chunk.indices) {
+                    val orig = chunk[i].trim()
+                    val cand = translatedLines[i].trim()
+                    output.add(if (cand.isBlank() || cand.equals(orig, ignoreCase = true)) "" else cand)
+                }
+            } else {
+                // Recover line-by-line if a batch failed or collapsed newlines
+                for (single in chunk) {
+                    val orig = single.trim()
+                    if (orig.isBlank()) {
+                        output.add("")
+                        continue
+                    }
+                    val one = translateChunkWithFallbacks(listOf(orig), encLang)?.firstOrNull()?.trim().orEmpty()
+                    if (one.isNotBlank()) anyChunkSucceeded = true
+                    output.add(if (one.isBlank() || one.equals(orig, ignoreCase = true)) "" else one)
+                }
             }
         }
-        return output
+        return if (anyChunkSucceeded) output else null
+    }
+
+    private fun translateChunkWithFallbacks(chunk: List<String>, encLang: String): List<String>? {
+        val joined = chunk.joinToString("\n")
+        val endpoints = listOf(
+            "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=$encLang&dt=t" to false,
+            "https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=auto&tl=$encLang" to true,
+            "https://translate.googleapis.com/translate_a/single?client=dict-chrome-ex&sl=auto&tl=$encLang&dt=t" to false,
+        )
+        for ((url, isClients5) in endpoints) {
+            val resp = postTranslateForm(url, joined)
+            if (!resp.success || resp.body.isBlank()) continue
+            val block = if (isClients5) {
+                parseClients5TranslationResponse(resp.body)
+            } else {
+                parseTranslationResponse(resp.body)?.first
+            } ?: continue
+            val split = block.replace("\r\n", "\n").split("\n")
+            if (split.size == chunk.size) {
+                return split
+            }
+            // Trim trailing empty line added by some responses
+            if (split.size == chunk.size + 1 && split.last().isBlank()) {
+                return split.dropLast(1)
+            }
+        }
+        return null
     }
 
     private fun parseRomanizationResponse(jsonBody: String): String? {
@@ -257,6 +308,21 @@ class LyricsTransformService(private val storage: Storage) {
             }
             val detected = root.optString(2, "")
             sb.toString() to detected
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun parseClients5TranslationResponse(jsonBody: String): String? {
+        return try {
+            val root = JSONArray(jsonBody)
+            if (root.length() == 0) return null
+            val first = root.opt(0)
+            when (first) {
+                is JSONArray -> first.optString(0).takeIf { it.isNotBlank() && it != "null" }
+                is String -> first.takeIf { it.isNotBlank() && it != "null" }
+                else -> null
+            }
         } catch (_: Exception) {
             null
         }

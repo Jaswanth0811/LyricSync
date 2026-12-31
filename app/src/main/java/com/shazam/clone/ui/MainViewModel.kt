@@ -48,7 +48,6 @@ enum class AppScreen {
     HOME,
     LIBRARY,
     CHARTS,
-    ARTISTS,
     SEARCH,
     TRACK_DETAIL,
     ARTIST_PROFILE,
@@ -172,49 +171,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 artistProfileStack = listOf(info),
                 backStack = if (state.screen == AppScreen.ARTIST_PROFILE) state.backStack else state.backStack + state.screen,
                 screen = AppScreen.ARTIST_PROFILE,
-            )
-        }
-    }
-
-    fun openArtistByName(name: String, artworkHint: String = "") {
-        val cleanName = name.trim()
-        if (cleanName.isBlank()) return
-        memberProfileJob?.cancel()
-        val cached = SongInfoRepository.getCachedArtistProfile(cleanName)
-        val seeded = cached ?: ArtistInfo(
-            name = cleanName,
-            type = "Artist",
-            imageUrl = artworkHint,
-            heroImageUrl = artworkHint,
-            verified = false,
-        )
-        _uiState.update { state ->
-            state.copy(
-                artistProfileStack = listOf(seeded),
-                backStack = if (state.screen == AppScreen.ARTIST_PROFILE) state.backStack else state.backStack + state.screen,
-                screen = AppScreen.ARTIST_PROFILE,
-            )
-        }
-        if (cached != null && cached.bio.isNotBlank()) {
-            enqueueImageUrls(listOf(cached.imageUrl, cached.heroImageUrl))
-            return
-        }
-        memberProfileJob = viewModelScope.launch {
-            SongInfoRepository.fetchArtistProfile(
-                memberName = cleanName,
-                initialImageUrl = artworkHint,
-                onProgress = { updated ->
-                    _uiState.update { st ->
-                        if (st.artistProfileStack.isNotEmpty() &&
-                            st.artistProfileStack.first().name.equals(cleanName, ignoreCase = true)
-                        ) {
-                            val mutable = st.artistProfileStack.toMutableList()
-                            mutable[0] = updated
-                            st.copy(artistProfileStack = mutable)
-                        } else st
-                    }
-                    enqueueImageUrls(listOf(updated.imageUrl, updated.heroImageUrl))
-                },
             )
         }
     }
@@ -781,19 +737,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         transformJob = viewModelScope.launch {
-            val rm = if (needRm) transformService.romanize(track.cacheKey, result) else null
-            val tr = if (needTr) transformService.translate(track.cacheKey, result, settings.translationLanguageCode) else null
-            if (_uiState.value.activeTrack?.id == track.id && _uiState.value.lyricsState.winner?.source == result.source) {
-                _uiState.update {
-                    it.copy(
-                        romanizedLines = rm ?: instantRm,
-                        translatedLines = tr ?: instantTr,
-                        isTransformingLyrics = false,
-                    )
+            val rmJob = if (needRm) {
+                launch {
+                    val rm = transformService.romanize(track.cacheKey, result)
+                    if (_uiState.value.activeTrack?.id == track.id && _uiState.value.lyricsState.winner?.source == result.source) {
+                        _uiState.update { it.copy(romanizedLines = rm ?: instantRm) }
+                    }
                 }
-            } else {
-                _uiState.update { it.copy(isTransformingLyrics = false) }
-            }
+            } else null
+            val trJob = if (needTr) {
+                launch {
+                    val tr = transformService.translate(track.cacheKey, result, settings.translationLanguageCode)
+                    if (_uiState.value.activeTrack?.id == track.id && _uiState.value.lyricsState.winner?.source == result.source) {
+                        _uiState.update { it.copy(translatedLines = tr ?: instantTr) }
+                    }
+                }
+            } else null
+            rmJob?.join()
+            trJob?.join()
+            _uiState.update { it.copy(isTransformingLyrics = false) }
         }
     }
 

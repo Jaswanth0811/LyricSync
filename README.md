@@ -71,7 +71,6 @@
 #### Design & Artist Profiles
 - **Full Black & White monochrome UI** — switch live between **System**, **Light**, and **Dark** themes in Settings with matched system bar icons.
 - **Real-time Liquid Glass blur** — translucent frosted surfaces via [Haze](https://github.com/chrisbanes/haze) (`1.3.1`) on Android 12+ and native SwiftUI materials on iOS, with an adjustable **Glass blur** slider (`0–40 dp`).
-- **Liquid Glass `Artists` tab** — browse artists discovered from your history in the floating dock alongside **Charts**, filter instantly, and open full artist profiles with one tap.
 - **Verified Artist & Track Info** — MusicBrainz / Wikidata / Wikipedia-first lookup (`intitle:` verification + strict `strMusicBrainzID` validation on TheAudioDB + exact highest-fan Deezer matching).
 - **Group-only `MEMBERS` flow** — tap any member avatar on a group profile to navigate into their personal profile.
 - **Clean Connect & Top Tracks** — deduplicated global social/streaming links and Deezer 30s audio previews.
@@ -88,16 +87,16 @@
 
 <h1><a id="download"></a>Download</h1>
 
-<a href="https://github.com/Jaswanth0811/LyricSync/releases/latest" target="_blank" rel="noopener noreferrer"><img src="https://cdn.jsdelivr.net/gh/JMcrafter26/badges@main/src/assets/supported/android/cozy.svg" alt="Download for Android" height="55"/></a>
+<a href="https://github.com/Jaswanth0811/LyricSync/releases/latest" target="_blank" rel="noopener noreferrer"><img src="https://cdn.jsdelivr.net/gh/JMcrafter26/badges@main/src/assets/supported/android/cozy.svg" alt="Available for Android" height="55"/></a>&nbsp;&nbsp;<a href="https://github.com/Jaswanth0811/LyricSync/releases/latest" target="_blank" rel="noopener noreferrer"><img src="https://cdn.jsdelivr.net/gh/JMcrafter26/badges@main/src/assets/supported/ios/cozy.svg" alt="Available for iOS" height="55"/></a>
 
 Grab the latest builds from the [Releases](https://github.com/Jaswanth0811/LyricSync/releases/latest) page:
 
 | Platform | File | Version | Compatibility | Details |
 | --- | --- | --- | --- | --- |
-| **Android** | [`LyricSync.apk`](https://github.com/Jaswanth0811/LyricSync/releases/latest/download/LyricSync.apk) | `1.0.1` (`versionCode = 18`) | Android 7.0 (`API 24`) – 15 (`API 35`) | Package `com.lyric.sync` |
-| **iOS** | [`LyricSync-iOS.ipa`](https://github.com/Jaswanth0811/LyricSync/releases/latest/download/LyricSync-iOS.ipa) | `1.0.1` (build `3`) | iOS 17.0+ (`arm64`) | Unsigned `.ipa` for AltStore / SideStore / Sideloadly |
+| **Android** | [`LyricSync.apk`](https://github.com/Jaswanth0811/LyricSync/releases/latest/download/LyricSync.apk) | `1.0.1 (Hotfix)` (`versionCode = 19`) | Android 7.0 (`API 24`) – 15 (`API 35`) | Package `com.lyric.sync` |
+| **iOS** | [`LyricSync-iOS.ipa`](https://github.com/Jaswanth0811/LyricSync/releases/latest/download/LyricSync-iOS.ipa) | `1.0.1 (Hotfix)` (build `4`) | iOS 17.0+ (`arm64`) | Unsigned `.ipa` for AltStore / SideStore / Sideloadly |
 
-**Android APK SHA-256:** `36968bc491e6720fd62c7665289d96f36475a35d2298570a59d08feca8c868f7`
+**Android APK SHA-256:** `24a717cbfabf459d7f78fd6bb937b3d4b6dbbbe6aa2b4f34dd484fc0bd21935e`
 
 Android sideloading requires enabling **Install unknown apps** for whichever app you download it with (future updates install directly inside LyricSync). iOS users can sideload `LyricSync-iOS.ipa` with **AltStore**, **SideStore**, or **Sideloadly** using a free Apple ID.
 
@@ -168,7 +167,7 @@ app/src/main/java/com/shazam/clone/   # Android (Kotlin / Jetpack Compose)
 ├── service/       # AutoSyncService, PopupOverlayService, PopupOverlayViews
 └── ui/
     ├── components/# GlassComponents, ShazamButton, SyncedLyricsView, SongInfoView, LyricsSourcesSheet, UpdateDialog
-    ├── screens/   # Home, Library, Charts, Artists, Search, TrackDetail, ArtistProfile, Settings
+    ├── screens/   # Home, Library, Charts, Search, TrackDetail, ArtistProfile, Settings
     └── theme/     # Theme (MonoPalette, Dark/Light/System)
 
 ios/LyricSync/                        # iOS (Swift / SwiftUI)
