@@ -27,8 +27,15 @@ final class AppViewModel: ObservableObject {
     @Published var isLoadingLyrics: Bool = false
     @Published var songInfo: SongInfoData? = nil
     @Published var currentPositionMs: Int = 0
+    @Published var isClockRunning: Bool = false
     @Published var lyricsOffsetMs: Int = 0
     @Published var isFullScreenLyrics: Bool = false
+
+    // Preview playback synced to lyrics
+    @Published var isPreviewSyncActive: Bool = false
+    @Published var isPreviewPlaying: Bool = false
+    @Published var previewPositionMs: Int = 0
+    @Published var previewDurationMs: Int = 30_000
 
     // Artist profile stack
     @Published var activeArtist: ArtistInfo? = nil
@@ -53,6 +60,17 @@ final class AppViewModel: ObservableObject {
         }
     }
 
+    var effectivePositionMs: Int {
+        isPreviewSyncActive ? previewPositionMs : currentPositionMs
+    }
+
+    var effectiveDurationMs: Int {
+        if isPreviewSyncActive { return max(1000, previewDurationMs) }
+        if let d = activeTrack?.durationMs, d > 0 { return d }
+        if let end = lyrics?.lines.last?.endMs, end > 0 { return end }
+        return 30_000
+    }
+
     func updateSettings(_ updated: AppSettings) {
         let prevRom = settings.showRomanization
         let prevTrans = settings.showTranslation
@@ -70,11 +88,7 @@ final class AppViewModel: ObservableObject {
     }
 
     func toggleListen() {
-        if isListening {
-            stopListening()
-        } else {
-            startListening(isResync: false)
-        }
+        if isListening { stopListening() } else { startListening(isResync: false) }
     }
 
     func stopListening() {
@@ -88,7 +102,10 @@ final class AppViewModel: ObservableObject {
     }
 
     func startResync() {
-        guard let _ = activeTrack, !isResyncing else { return }
+        guard activeTrack != nil, !isResyncing else { return }
+        stopPreview()
+        isPreviewSyncActive = false
+        lyricsOffsetMs = 0
         startListening(isResync: true)
     }
 
@@ -146,7 +163,8 @@ final class AppViewModel: ObservableObject {
     }
 
     func openTrack(_ track: TrackItem, saveToHistory: Bool = false) {
-        recognizer.stopPreview()
+        stopPreview()
+        isPreviewSyncActive = false
         activeTrack = track
         lyrics = nil
         rawLyrics = nil
@@ -164,6 +182,14 @@ final class AppViewModel: ObservableObject {
         anchorClock(to: track)
         fetchLyrics(for: track, forcedSource: nil)
         Task {
+            let enriched = await SongInfoService.enrichFromItunes(track)
+            if activeTrack?.id == track.id {
+                var merged = track
+                if merged.previewUrl.isEmpty { merged.previewUrl = enriched.previewUrl }
+                if merged.artworkUrl.isEmpty { merged.artworkUrl = enriched.artworkUrl }
+                if merged.durationMs == 0 { merged.durationMs = enriched.durationMs }
+                activeTrack = merged
+            }
             let info = await SongInfoService.fetchSongInfo(track: track)
             if activeTrack?.id == track.id {
                 songInfo = info
@@ -174,7 +200,9 @@ final class AppViewModel: ObservableObject {
     func closeTrack() {
         clockTask?.cancel()
         lyricsTask?.cancel()
-        recognizer.stopPreview()
+        stopPreview()
+        isPreviewSyncActive = false
+        isClockRunning = false
         activeTrack = nil
         isFullScreenLyrics = false
     }
@@ -235,21 +263,69 @@ final class AppViewModel: ObservableObject {
             trackBaseOffsetMs = 0
             trackStartDate = Date()
         }
+        isClockRunning = true
         clockTask = Task {
             while !Task.isCancelled {
-                let elapsedMs = Int(Date().timeIntervalSince(trackStartDate) * 1000)
-                currentPositionMs = max(0, trackBaseOffsetMs + elapsedMs + lyricsOffsetMs)
+                if !isPreviewSyncActive {
+                    let elapsedMs = Int(Date().timeIntervalSince(trackStartDate) * 1000)
+                    currentPositionMs = max(0, trackBaseOffsetMs + elapsedMs + lyricsOffsetMs)
+                }
                 try? await Task.sleep(nanoseconds: 50_000_000)
             }
         }
     }
 
-    func playPreview(_ track: TrackItem) {
-        recognizer.playPreview(urlString: track.previewUrl)
+    func togglePlayOrClock() {
+        if let track = activeTrack, !track.previewUrl.isEmpty {
+            togglePreview(track)
+        } else if isClockRunning {
+            clockTask?.cancel()
+            isClockRunning = false
+        } else {
+            trackBaseOffsetMs = currentPositionMs
+            trackStartDate = Date()
+            isClockRunning = true
+            clockTask = Task {
+                while !Task.isCancelled {
+                    let elapsedMs = Int(Date().timeIntervalSince(trackStartDate) * 1000)
+                    currentPositionMs = max(0, trackBaseOffsetMs + elapsedMs + lyricsOffsetMs)
+                    try? await Task.sleep(nanoseconds: 50_000_000)
+                }
+            }
+        }
+    }
+
+    func togglePreview(_ track: TrackItem) {
+        guard !track.previewUrl.isEmpty else { return }
+        clockTask?.cancel()
+        isClockRunning = false
+        isPreviewSyncActive = true
+        lyricsOffsetMs = 0
+        recognizer.playPreview(urlString: track.previewUrl) { [weak self] playing, posMs, durMs in
+            Task { @MainActor in
+                self?.isPreviewPlaying = playing
+                self?.previewPositionMs = posMs
+                self?.previewDurationMs = max(1000, durMs)
+            }
+        }
+    }
+
+    func seekActive(toMs ms: Int) {
+        let clamped = max(0, ms)
+        if isPreviewSyncActive {
+            previewPositionMs = clamped
+            recognizer.seekPreview(toMs: clamped)
+        } else {
+            currentPositionMs = clamped
+            trackBaseOffsetMs = clamped
+            trackStartDate = Date()
+        }
     }
 
     func stopPreview() {
         recognizer.stopPreview()
+        isPreviewPlaying = false
+        previewPositionMs = 0
     }
 
     func openArtist(name: String, mbId: String = "") {

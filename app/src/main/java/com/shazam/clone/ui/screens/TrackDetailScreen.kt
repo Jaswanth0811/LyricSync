@@ -128,6 +128,7 @@ fun TrackDetailScreen(
     var isLyricsFullScreen by remember { mutableStateOf(false) }
     var showShareDialog by remember { mutableStateOf(false) }
     var lyricOffsetMs by remember(track.id) { mutableLongStateOf(0L) }
+    var isPreviewSyncActive by remember(track.id) { mutableStateOf(false) }
 
     BackHandler(enabled = activeTab == 0 && isLyricsFullScreen) {
         isLyricsFullScreen = false
@@ -135,26 +136,25 @@ fun TrackDetailScreen(
 
     val isThisTrackPlaying = playbackState.trackId == track.id && playbackState.isPlaying
     val isThisTrackBuffering = playbackState.trackId == track.id && playbackState.isBuffering
-    val previewPosMs = if (playbackState.trackId == track.id) playbackState.positionMs else 0L
-    val currentDurMs = if (playbackState.trackId == track.id && playbackState.durationMs > 0L) {
+    val isThisTrackLoaded = playbackState.trackId == track.id
+    val previewPosMs = if (isThisTrackLoaded) playbackState.positionMs else 0L
+    val currentDurMs = if (isThisTrackLoaded && playbackState.durationMs > 0L) {
         playbackState.durationMs
     } else {
         30_000L
     }
 
-    val effectivePosMs = if (isThisTrackPlaying || (previewPosMs > 0L && !isLiveSynced)) {
-        previewPosMs
-    } else {
-        livePositionMs
-    }
-    val effectiveClockRunning = isThisTrackPlaying || isLiveClockRunning
+    val usingPreviewClock = isThisTrackPlaying || isThisTrackBuffering || (isPreviewSyncActive && isThisTrackLoaded)
+    val effectivePosMs = if (usingPreviewClock) previewPosMs else livePositionMs
+    val effectiveClockRunning = if (usingPreviewClock) isThisTrackPlaying else isLiveClockRunning
 
     val mono = LocalMonoPalette.current
     val bgHazeState = remember { HazeState() }
     val grayscaleFilter = remember {
         ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
     }
-    Box(modifier = modifier.fillMaxSize().background(mono.bg)) {
+    val inAppleFullScreen = activeTab == 0 && isLyricsFullScreen
+    Box(modifier = modifier.fillMaxSize().background(if (inAppleFullScreen) Color.Black else mono.bg)) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -164,20 +164,20 @@ fun TrackDetailScreen(
                 model = track.highResArtworkUrl,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                colorFilter = grayscaleFilter,
+                colorFilter = if (inAppleFullScreen) null else grayscaleFilter,
                 modifier = Modifier
                     .fillMaxSize()
-                    .blur(62.dp),
+                    .blur(if (inAppleFullScreen) 84.dp else 62.dp),
             )
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            colors = if (mono.isDark) {
-                                listOf(Color(0x99000000), Color(0xBD000000), Color(0xEB000000))
-                            } else {
-                                listOf(Color(0xC2FFFFFF), Color(0xD8FFFFFF), Color(0xF2FFFFFF))
+                            colors = when {
+                                inAppleFullScreen -> listOf(Color(0x88000000), Color(0x66000000), Color(0xBB000000))
+                                mono.isDark -> listOf(Color(0x99000000), Color(0xBD000000), Color(0xEB000000))
+                                else -> listOf(Color(0xC2FFFFFF), Color(0xD8FFFFFF), Color(0xF2FFFFFF))
                             }
                         )
                     ),
@@ -292,7 +292,11 @@ fun TrackDetailScreen(
                                 .background(mono.accentBg)
                                 .liquidGlassGlint(topLeftAlpha = 0.44f, bottomRightAlpha = 0.16f, glintOffsetX = 0.3f)
                                 .border(1.dp, mono.fg.copy(alpha = 0.4f), CircleShape)
-                                .clickable { onTogglePreview(track) },
+                                .clickable {
+                                    isPreviewSyncActive = true
+                                    lyricOffsetMs = 0L
+                                    onTogglePreview(track)
+                                },
                             contentAlignment = Alignment.Center,
                         ) {
                             if (isThisTrackBuffering) {
@@ -310,7 +314,7 @@ fun TrackDetailScreen(
                 }
             }
 
-            val showFullSongBar = (isLiveSynced && !isThisTrackPlaying && track.durationMs > 0L)
+            val showFullSongBar = (isLiveSynced && !usingPreviewClock && track.durationMs > 0L)
             if (showFullSongBar || track.previewUrl.isNotBlank()) {
                 val barPos = if (showFullSongBar) livePositionMs else previewPosMs
                 val barDur = if (showFullSongBar) track.durationMs else currentDurMs
@@ -332,7 +336,13 @@ fun TrackDetailScreen(
                         valueFraction = frac,
                         onValueFractionChange = { newFrac ->
                             val target = (newFrac * barDur).toLong()
-                            if (showFullSongBar) onSeekManualOrLive(target) else onSeekPreview(target)
+                            if (showFullSongBar) {
+                                onSeekManualOrLive(target)
+                            } else {
+                                isPreviewSyncActive = true
+                                lyricOffsetMs = 0L
+                                onSeekPreview(target)
+                            }
                         },
                         modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
                     )
@@ -398,7 +408,7 @@ fun TrackDetailScreen(
                     lyricsState = lyricsState,
                     effectivePositionMs = effectivePosMs,
                     isClockRunning = effectiveClockRunning,
-                    isLiveSynced = isLiveSynced && !isThisTrackPlaying,
+                    isLiveSynced = isLiveSynced && !usingPreviewClock,
                     hasLiveSyncAnchor = track.hasLiveSyncAnchor,
                     isResyncing = isResyncing,
                     resyncStatusMessage = resyncStatusMessage,
@@ -411,16 +421,25 @@ fun TrackDetailScreen(
                     isTransforming = isTransformingLyrics,
                     onOffsetChange = { lyricOffsetMs = it },
                     onLineSeek = { ms ->
-                        if (isThisTrackPlaying && track.previewUrl.isNotBlank() && ms <= currentDurMs) {
+                        if (usingPreviewClock && track.previewUrl.isNotBlank() && ms <= currentDurMs) {
                             onSeekPreview(ms)
                         } else {
+                            isPreviewSyncActive = false
                             onSeekManualOrLive(ms)
                         }
                     },
                     onToggleClock = {
-                        if (isThisTrackPlaying) onTogglePreview(track) else onToggleLiveClock()
+                        if (usingPreviewClock) {
+                            onTogglePreview(track)
+                        } else {
+                            onToggleLiveClock()
+                        }
                     },
-                    onResyncLive = onResyncLive,
+                    onResyncLive = {
+                        isPreviewSyncActive = false
+                        lyricOffsetMs = 0L
+                        onResyncLive()
+                    },
                     onToggleRomanization = onToggleRomanization,
                     onToggleTranslation = onToggleTranslation,
                     onSelectSource = onSelectLyricsSource,
@@ -428,6 +447,17 @@ fun TrackDetailScreen(
                     onRetry = onRetryLyrics,
                     isFullScreen = isLyricsFullScreen,
                     onToggleFullScreen = { isLyricsFullScreen = !isLyricsFullScreen },
+                    trackTitle = track.title,
+                    trackArtist = track.artist,
+                    trackArtworkUrl = track.highResArtworkUrl,
+                    totalDurationMs = if (usingPreviewClock) currentDurMs else track.durationMs,
+                    onSeekSlider = { targetMs ->
+                        if (usingPreviewClock && track.previewUrl.isNotBlank()) {
+                            onSeekPreview(targetMs)
+                        } else {
+                            onSeekManualOrLive(targetMs)
+                        }
+                    },
                     modifier = Modifier.weight(1f),
                 )
 

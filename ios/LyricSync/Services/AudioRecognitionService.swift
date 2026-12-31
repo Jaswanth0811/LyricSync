@@ -10,6 +10,9 @@ enum RecognitionOutcome {
 final class AudioRecognitionService {
     private var engine: AVAudioEngine?
     private var previewPlayer: AVPlayer?
+    private var previewTimeObserver: Any?
+    private var previewEndObserver: NSObjectProtocol?
+    private var loadedPreviewUrl: String?
     private let bufferLock = NSLock()
     private var collectedSamples: [Int16] = []
     private var isCancelled = false
@@ -27,17 +30,81 @@ final class AudioRecognitionService {
         }
     }
 
-    func playPreview(urlString: String) {
+    func playPreview(
+        urlString: String,
+        onState: @escaping (_ isPlaying: Bool, _ posMs: Int, _ durMs: Int) -> Void
+    ) {
+        if loadedPreviewUrl == urlString, let player = previewPlayer {
+            if player.rate > 0 {
+                player.pause()
+                let pos = Int((player.currentTime().seconds.isFinite ? player.currentTime().seconds : 0) * 1000)
+                let dur = Int((player.currentItem?.duration.seconds.isFinite == true ? (player.currentItem?.duration.seconds ?? 30) : 30) * 1000)
+                onState(false, max(0, pos), max(1000, dur))
+            } else {
+                try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
+                try? AVAudioSession.sharedInstance().setActive(true)
+                if let durSec = player.currentItem?.duration.seconds, durSec.isFinite,
+                   player.currentTime().seconds >= durSec - 0.25 {
+                    player.seek(to: .zero)
+                }
+                player.play()
+                let pos = Int((player.currentTime().seconds.isFinite ? player.currentTime().seconds : 0) * 1000)
+                let dur = Int((player.currentItem?.duration.seconds.isFinite == true ? (player.currentItem?.duration.seconds ?? 30) : 30) * 1000)
+                onState(true, max(0, pos), max(1000, dur))
+            }
+            return
+        }
+
         stopPreview()
         guard let url = URL(string: urlString), !urlString.isEmpty else { return }
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
+        try? AVAudioSession.sharedInstance().setActive(true)
+
         let player = AVPlayer(url: url)
+        loadedPreviewUrl = urlString
         previewPlayer = player
+
+        let interval = CMTime(seconds: 0.05, preferredTimescale: 600)
+        previewTimeObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak player] time in
+            guard let player else { return }
+            let pos = time.seconds.isFinite ? max(0, Int(time.seconds * 1000)) : 0
+            let durSec = player.currentItem?.duration.seconds ?? 30
+            let dur = durSec.isFinite && durSec > 0 ? Int(durSec * 1000) : 30_000
+            onState(player.rate > 0, pos, dur)
+        }
+
+        previewEndObserver = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemDidPlayToEndTime,
+            object: player.currentItem,
+            queue: .main
+        ) { [weak player] _ in
+            let durSec = player?.currentItem?.duration.seconds ?? 30
+            let dur = durSec.isFinite && durSec > 0 ? Int(durSec * 1000) : 30_000
+            onState(false, dur, dur)
+        }
+
         player.play()
+        onState(true, 0, 30_000)
+    }
+
+    func seekPreview(toMs ms: Int) {
+        guard let player = previewPlayer else { return }
+        let target = CMTime(seconds: max(0, Double(ms) / 1000.0), preferredTimescale: 600)
+        player.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero)
     }
 
     func stopPreview() {
+        if let obs = previewTimeObserver, let player = previewPlayer {
+            player.removeTimeObserver(obs)
+        }
+        previewTimeObserver = nil
+        if let endObs = previewEndObserver {
+            NotificationCenter.default.removeObserver(endObs)
+            previewEndObserver = nil
+        }
         previewPlayer?.pause()
         previewPlayer = nil
+        loadedPreviewUrl = nil
     }
 
     func listenAndRecognize(

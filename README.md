@@ -11,14 +11,16 @@
 
 # LyricSync
 
-### Music Recognition & Live Syllable-Synced Lyrics for Android
+### Music Recognition & Live Syllable-Synced Lyrics for Android & iOS
 
 <br/>
 
 [![Latest release](https://img.shields.io/github/v/release/Jaswanth0811/LyricSync?style=for-the-badge&labelColor=0d1117&color=e4e4e7)](https://github.com/Jaswanth0811/LyricSync/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/Jaswanth0811/LyricSync/total?style=for-the-badge&labelColor=0d1117&color=a1a1aa)](https://github.com/Jaswanth0811/LyricSync/releases)
 [![Android](https://img.shields.io/badge/Android-7.0%2B-ffffff?style=for-the-badge&labelColor=0d1117&logo=android&logoColor=white)](https://github.com/Jaswanth0811/LyricSync/releases/latest)
+[![iOS](https://img.shields.io/badge/iOS-17.0%2B-e4e4e7?style=for-the-badge&labelColor=0d1117&logo=apple&logoColor=white)](https://github.com/Jaswanth0811/LyricSync/releases/latest)
 [![Kotlin](https://img.shields.io/badge/Kotlin-Compose-d4d4d8?style=for-the-badge&labelColor=0d1117&logo=kotlin&logoColor=white)](#build)
+[![Swift](https://img.shields.io/badge/Swift-SwiftUI-a1a1aa?style=for-the-badge&labelColor=0d1117&logo=swift&logoColor=white)](#build)
 
 <br/>
 
@@ -40,14 +42,15 @@
     <td width="50%" valign="top">
 
 #### Music Recognition
-- **On-device audio fingerprinting** — powered by [Songprint](https://github.com/hitenpatel/songprint) (free, no API key required).
+- **On-device audio fingerprinting** — powered by [Songprint](https://github.com/hitenpatel/songprint) (MIT) on Android and a zero-dependency pure-Swift port on iOS (free, no API key required).
 - **Optional AudD API** — connect your own token in Settings as an alternate engine.
 - **API key verification** — built-in **Verify** buttons in Settings test BetterLyrics, AudD, Discogs, Last.fm, and Musixmatch keys live (plus **Verify all** for song info tokens).
 - **Long Sync** — continuously listens on the home screen until a song matches.
-- **Auto Sync** — tap and hold the LyricSync button (or toggle in Settings) for continuous background recognition with match notifications.
+- **Auto Sync (Android)** — tap and hold the LyricSync button (or toggle in Settings) for continuous background recognition with match notifications.
+- **Preview-synced lyrics** — tapping **Play** or dragging the 30s preview scrubber locks the lyrics clock directly to the playing preview audio.
 - **Live Re-sync** — floating **Re-sync** pill re-listens to the playing track and snaps lyrics back to the exact live timestamp.
 
-#### Floating Pop-Up & Updates
+#### Floating Pop-Up & Updates (Android)
 - **Quick Settings Tile overlay** — launch a floating song & lyrics bubble over any app from Android's Quick Settings shade.
 - **6 overlay states** — `IDLE`, `LISTEN`, `MATCH`, `FOUND`, `LYRICS` (single-line syllable sweep pill with `•••` break dots), and `CARD` (expandable mini-player).
 - **Pop-up glass presets** — **Smoky Grey**, **Slate Mist**, and **Soft Pearl**, plus **Safe Zone Positioning**.
@@ -57,19 +60,19 @@
     <td width="50%" valign="top">
 
 #### Synced & Syllable Lyrics
-- **11 free lyrics sources** — BetterLyrics Portato, `lrc.red`, BiniLyrics, BetterLyrics, LyricsPlus, Unison, YouTube captions, YouTube Music, KuGou, LRCLIB, and Genius.
-- **Syllable timing prioritized** — word/syllable-level sweep highlighting with per-song **Sources** version picker and drag-to-reorder priority in Settings.
-- **Official TTML metadata** — parses `<head>` `<transliterations>` (preserving syllable timings) and `<translations>` keyed by `lrc:key` / `itunes:key`.
-- **Romanize & Translate order** — when **Romanize** is on, romanized lyrics take center stage with original lines below and optional translation underneath; pop-up prioritizes romanized → original.
+- **Multi-source free lyrics** — BetterLyrics Portato, `lrc.red`, BiniLyrics, BetterLyrics, LyricsPlus, Unison, YouTube captions, YouTube Music (Android), KuGou, LRCLIB, and Genius.
+- **Syllable timing prioritized** — word/syllable-level sweep highlighting with per-song **Sources** version picker and priority controls.
+- **Center-zoom & blurred focus** — inline lyrics center the playing line with a smooth spring zoom-in (`1.09×`), highlighting only the active line while progressively blurring top and bottom lines (~50%).
+- **Apple Music–style full-screen lyrics** — full-color blurred album art backdrop, bold left-aligned lyrics anchored upper-center with glowing syllable karaoke sweep and depth blur, plus bottom scrubber, Play/Pause, Romanize, Translate, Sources, and Re-sync controls.
+- **Romanize & Translate order** — when **Romanize** is on, romanized lyrics take center stage with original lines below and optional translation underneath.
 - **Instrumental break dots** — three left-aligned `•••` dots appear only during active `≥ 4s` breaks and disappear when vocals resume.
-- **Full-screen lyrics mode** — expand button directly above **Re-sync**.
 
 #### Design & Artist Profiles
 - **Full Black & White monochrome UI** — switch live between **System**, **Light**, and **Dark** themes in Settings with matched system bar icons.
-- **Real-time iOS Liquid Glass blur** — translucent frosted surfaces via [Haze](https://github.com/chrisbanes/haze) (`1.3.1`) on Android 12+ with an adjustable **Glass blur** slider (`0–40 dp`) and live preview in Settings.
+- **Real-time Liquid Glass blur** — translucent frosted surfaces via [Haze](https://github.com/chrisbanes/haze) (`1.3.1`) on Android 12+ and native SwiftUI materials on iOS, with an adjustable **Glass blur** slider (`0–40 dp`).
 - **Verified Artist & Track Info** — MusicBrainz / Wikidata / Wikipedia-first lookup (`intitle:` verification + strict `strMusicBrainzID` validation on TheAudioDB + exact highest-fan Deezer matching).
-- **Group-only `MEMBERS` flow** — tap any member avatar on a group profile to open the swipe-up preview sheet and expand into their personal profile.
-- **Clean Connect & Top Tracks** — deduplicated global social/streaming links with monochrome brand icons and Deezer 30s audio previews.
+- **Group-only `MEMBERS` flow** — tap any member avatar on a group profile to navigate into their personal profile.
+- **Clean Connect & Top Tracks** — deduplicated global social/streaming links and Deezer 30s audio previews.
 
     </td>
   </tr>
@@ -85,16 +88,16 @@
 
 <a href="https://github.com/Jaswanth0811/LyricSync/releases/latest" target="_blank" rel="noopener noreferrer"><img src="https://cdn.jsdelivr.net/gh/JMcrafter26/badges@main/src/assets/supported/android/cozy.svg" alt="Download for Android" height="55"/></a>
 
-Grab the latest APK from the [Releases](https://github.com/Jaswanth0811/LyricSync/releases/latest) page or directly from this repository root as [`LyricSync.apk`](LyricSync.apk).
+Grab the latest builds from the [Releases](https://github.com/Jaswanth0811/LyricSync/releases/latest) page:
 
-| Property | Value |
-| --- | --- |
-| **Package** | `com.lyric.sync` |
-| **Latest Version** | `1.0.0` (`versionCode = 16`) |
-| **Compatibility** | Android 7.0 (`API 24`) – Android 15 (`API 35`) |
-| **SHA-256** | `17eaa1ca2e1420f7faf2e6523666004267661e039676455ea1934c9467bb4d16` |
+| Platform | File | Version | Compatibility | Details |
+| --- | --- | --- | --- | --- |
+| **Android** | [`LyricSync.apk`](https://github.com/Jaswanth0811/LyricSync/releases/latest/download/LyricSync.apk) | `1.0.1` (`versionCode = 17`) | Android 7.0 (`API 24`) – 15 (`API 35`) | Package `com.lyric.sync` |
+| **iOS** | [`LyricSync-iOS.ipa`](https://github.com/Jaswanth0811/LyricSync/releases/latest/download/LyricSync-iOS.ipa) | `1.0.1` (build `2`) | iOS 17.0+ (`arm64`) | Unsigned `.ipa` for AltStore / SideStore / Sideloadly |
 
-Sideloading requires enabling **Install unknown apps** for whichever app you download it with. Once installed, future updates download and install directly inside LyricSync.
+**Android APK SHA-256:** `3410e57d77e45592c3756364dc5ad7d8d0ea20e8a997ba2309152998674a2b32`
+
+Android sideloading requires enabling **Install unknown apps** for whichever app you download it with (future updates install directly inside LyricSync). iOS users can sideload `LyricSync-iOS.ipa` with **AltStore**, **SideStore**, or **Sideloadly** using a free Apple ID.
 
 </div>
 
@@ -134,11 +137,29 @@ gradle assembleRelease --no-daemon
 </details>
 
 <details>
+<summary><b>Build iOS from Source (macOS / GitHub Actions)</b></summary>
+
+`ios/` contains a native SwiftUI project targeting iOS 17.0+, generated with [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+
+```bash
+brew install xcodegen
+cd ios
+xcodegen generate
+xcodebuild -project LyricSync.xcodeproj -scheme LyricSync \
+  -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+```
+
+`.github/workflows/ios-build.yml` also runs this automatically on `macos-latest` and can attach `LyricSync-iOS.ipa` to any release tag via manual dispatch (`release_tag`).
+
+</details>
+
+<details>
 <summary><b>Project Structure</b></summary>
 
 ```text
-app/src/main/java/com/shazam/clone/
-├── data/          # AppUpdater, NetworkClient, Storage, CatalogRepository, SongInfoRepository
+app/src/main/java/com/shazam/clone/   # Android (Kotlin / Jetpack Compose)
+├── data/          # AppUpdater, ApiKeyVerifier, NetworkClient, Storage, CatalogRepository, SongInfoRepository
 ├── lyrics/        # LyricsParsers (TTML/LRC/JSON), LyricsProviders, LyricsRepository, LyricsTransformService
 ├── model/         # Data models (TrackItem, LyricLine, ArtistInfo, AppSettings, AppThemeMode, etc.)
 ├── recognition/   # AudioRecognitionEngine, PreviewAudioPlayer
@@ -147,6 +168,13 @@ app/src/main/java/com/shazam/clone/
     ├── components/# GlassComponents, ShazamButton, SyncedLyricsView, SongInfoView, LyricsSourcesSheet, UpdateDialog
     ├── screens/   # Home, Library, Charts, Search, TrackDetail, ArtistProfile, Settings
     └── theme/     # Theme (MonoPalette, Dark/Light/System)
+
+ios/LyricSync/                        # iOS (Swift / SwiftUI)
+├── Models/        # Shared data models & settings
+├── Services/      # Songprint (pure Swift), AudioRecognitionService, LyricsService, SongInfoService, ApiKeyVerifier, StorageService
+├── Theme/         # MonoTheme (native SwiftUI Liquid Glass materials)
+├── ViewModels/    # AppViewModel (recognition, preview-synced clock, lyrics, artists)
+└── Views/         # RootView, HomeView, TrackDetailView (inline center-zoom + Apple Music full-screen), Library/Charts/Search, SettingsView
 ```
 
 </details>

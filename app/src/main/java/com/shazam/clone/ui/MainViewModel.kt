@@ -891,7 +891,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             viewModelScope.launch {
                 val enriched = CatalogRepository.enrichTrack(track)
                 if (enriched.previewUrl.isNotBlank()) {
-                    previewPlayer.toggle(enriched.id, enriched.previewUrl)
+                    previewPlayer.toggle(track.id, enriched.previewUrl)
                 }
             }
         } else {
