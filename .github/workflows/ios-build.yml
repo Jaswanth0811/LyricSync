@@ -2,6 +2,11 @@ name: Build iOS IPA
 
 on:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Optional GitHub release tag to attach LyricSync-iOS.ipa to (e.g. v1.0.0)"
+        required: false
+        default: ""
   push:
     branches: [main]
     paths:
@@ -9,7 +14,7 @@ on:
       - ".github/workflows/ios-build.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-ios:
@@ -55,3 +60,10 @@ jobs:
           name: LyricSync-iOS
           path: ios/LyricSync-iOS.ipa
           if-no-files-found: error
+
+      - name: Attach LyricSync-iOS.ipa to GitHub Release
+        if: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.release_tag != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.inputs.release_tag }}
+        run: gh release upload "$RELEASE_TAG" ios/LyricSync-iOS.ipa --clobber
