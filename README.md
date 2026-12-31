@@ -63,13 +63,15 @@
 - **Multi-source free lyrics** — BetterLyrics Portato, `lrc.red`, BiniLyrics, BetterLyrics, LyricsPlus, Unison, YouTube captions, YouTube Music (Android), KuGou, LRCLIB, and Genius.
 - **Syllable timing prioritized** — word/syllable-level sweep highlighting with per-song **Sources** version picker and priority controls.
 - **Center-zoom & blurred focus** — inline lyrics center the playing line with a smooth spring zoom-in (`1.09×`), highlighting only the active line while progressively blurring top and bottom lines (~50%).
-- **Apple Music–style full-screen lyrics** — full-color blurred album art backdrop, bold left-aligned lyrics anchored upper-center with glowing syllable karaoke sweep and depth blur, plus bottom scrubber, Play/Pause, Romanize, Translate, Sources, and Re-sync controls.
+- **Apple Music–style full-screen lyrics** — full-color blurred album art backdrop and bold left-aligned lyrics with glowing syllable karaoke sweep and depth blur — lyrics-only mode removes headers/controls (keeping only the floating exit button) and keeps the screen awake.
+- **Background & ad-lib lyric sync fix** — parenthetical ad-libs (e.g. `(uh)`, `(yeah)`) and tagged background vocals highlight subtly on their own timing without hijacking main lyric scroll, blur, or instrumental dots.
 - **Romanize & Translate order** — when **Romanize** is on, romanized lyrics take center stage with original lines below and optional translation underneath.
 - **Instrumental break dots** — three left-aligned `•••` dots appear only during active `≥ 4s` breaks and disappear when vocals resume.
 
 #### Design & Artist Profiles
 - **Full Black & White monochrome UI** — switch live between **System**, **Light**, and **Dark** themes in Settings with matched system bar icons.
 - **Real-time Liquid Glass blur** — translucent frosted surfaces via [Haze](https://github.com/chrisbanes/haze) (`1.3.1`) on Android 12+ and native SwiftUI materials on iOS, with an adjustable **Glass blur** slider (`0–40 dp`).
+- **Liquid Glass `Artists` tab** — browse artists discovered from your history in the floating dock alongside **Charts**, filter instantly, and open full artist profiles with one tap.
 - **Verified Artist & Track Info** — MusicBrainz / Wikidata / Wikipedia-first lookup (`intitle:` verification + strict `strMusicBrainzID` validation on TheAudioDB + exact highest-fan Deezer matching).
 - **Group-only `MEMBERS` flow** — tap any member avatar on a group profile to navigate into their personal profile.
 - **Clean Connect & Top Tracks** — deduplicated global social/streaming links and Deezer 30s audio previews.
@@ -92,10 +94,10 @@ Grab the latest builds from the [Releases](https://github.com/Jaswanth0811/Lyric
 
 | Platform | File | Version | Compatibility | Details |
 | --- | --- | --- | --- | --- |
-| **Android** | [`LyricSync.apk`](https://github.com/Jaswanth0811/LyricSync/releases/latest/download/LyricSync.apk) | `1.0.1` (`versionCode = 17`) | Android 7.0 (`API 24`) – 15 (`API 35`) | Package `com.lyric.sync` |
-| **iOS** | [`LyricSync-iOS.ipa`](https://github.com/Jaswanth0811/LyricSync/releases/latest/download/LyricSync-iOS.ipa) | `1.0.1` (build `2`) | iOS 17.0+ (`arm64`) | Unsigned `.ipa` for AltStore / SideStore / Sideloadly |
+| **Android** | [`LyricSync.apk`](https://github.com/Jaswanth0811/LyricSync/releases/latest/download/LyricSync.apk) | `1.0.1` (`versionCode = 18`) | Android 7.0 (`API 24`) – 15 (`API 35`) | Package `com.lyric.sync` |
+| **iOS** | [`LyricSync-iOS.ipa`](https://github.com/Jaswanth0811/LyricSync/releases/latest/download/LyricSync-iOS.ipa) | `1.0.1` (build `3`) | iOS 17.0+ (`arm64`) | Unsigned `.ipa` for AltStore / SideStore / Sideloadly |
 
-**Android APK SHA-256:** `3410e57d77e45592c3756364dc5ad7d8d0ea20e8a997ba2309152998674a2b32`
+**Android APK SHA-256:** `36968bc491e6720fd62c7665289d96f36475a35d2298570a59d08feca8c868f7`
 
 Android sideloading requires enabling **Install unknown apps** for whichever app you download it with (future updates install directly inside LyricSync). iOS users can sideload `LyricSync-iOS.ipa` with **AltStore**, **SideStore**, or **Sideloadly** using a free Apple ID.
 
@@ -166,7 +168,7 @@ app/src/main/java/com/shazam/clone/   # Android (Kotlin / Jetpack Compose)
 ├── service/       # AutoSyncService, PopupOverlayService, PopupOverlayViews
 └── ui/
     ├── components/# GlassComponents, ShazamButton, SyncedLyricsView, SongInfoView, LyricsSourcesSheet, UpdateDialog
-    ├── screens/   # Home, Library, Charts, Search, TrackDetail, ArtistProfile, Settings
+    ├── screens/   # Home, Library, Charts, Artists, Search, TrackDetail, ArtistProfile, Settings
     └── theme/     # Theme (MonoPalette, Dark/Light/System)
 
 ios/LyricSync/                        # iOS (Swift / SwiftUI)

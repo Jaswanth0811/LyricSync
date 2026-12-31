@@ -57,6 +57,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -75,6 +76,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -145,25 +147,42 @@ fun SyncedLyricsView(
     modifier: Modifier = Modifier,
 ) {
     val uriHandler = LocalUriHandler.current
+    val hostView = LocalView.current
     val listState = rememberLazyListState()
     var showVersionPicker by remember { mutableStateOf(false) }
+
+    // Keep screen awake while viewing full-screen lyrics
+    DisposableEffect(isFullScreen, hostView) {
+        val prev = hostView.keepScreenOn
+        if (isFullScreen) hostView.keepScreenOn = true
+        onDispose { hostView.keepScreenOn = prev }
+    }
 
     val result = lyricsState.winner
     val posMs = (effectivePositionMs + offsetMs).coerceAtLeast(0L)
     val fgMain = if (isFullScreen) Color.White else LocalMonoPalette.current.fg
     val fgSub = if (isFullScreen) Color.White.copy(alpha = 0.68f) else LocalMonoPalette.current.fgSecondary
 
-    // Map >= 4s instrumental gaps to the index of the next main lyric line that ends the gap.
+    // Treat tagged background vocals AND short parenthetical ad-libs (e.g. "(uh)", "(yeah)", "(what?)")
+    // as background lines so they never hijack main lyric sync/scroll.
+    fun isBgOrAdLib(line: LyricLine): Boolean {
+        if (line.isBackground) return true
+        val t = line.text.trim()
+        return t.startsWith("(") && t.endsWith(")") && t.length <= 36
+    }
+
+    // Map >= 4s instrumental gaps between MAIN lyric lines.
     val breaksBeforeLine = remember(result) {
         if (result == null || !result.timingType.isSynced) return@remember emptyMap<Int, InstrumentalGap>()
         val map = mutableMapOf<Int, InstrumentalGap>()
         val lines = result.lines
-        if (lines.isNotEmpty() && lines.first().startMs >= INSTRUMENTAL_GAP_MS) {
-            map[0] = InstrumentalGap(startMs = 0L, endMs = lines.first().startMs)
+        val firstMainIdx = lines.indexOfFirst { !isBgOrAdLib(it) }
+        if (firstMainIdx >= 0 && lines[firstMainIdx].startMs >= INSTRUMENTAL_GAP_MS) {
+            map[firstMainIdx] = InstrumentalGap(startMs = 0L, endMs = lines[firstMainIdx].startMs)
         }
         lines.forEachIndexed { idx, line ->
-            if (!line.isBackground && idx < lines.lastIndex) {
-                val nextMainIdx = ((idx + 1)..lines.lastIndex).firstOrNull { !lines[it].isBackground }
+            if (!isBgOrAdLib(line) && idx < lines.lastIndex) {
+                val nextMainIdx = ((idx + 1)..lines.lastIndex).firstOrNull { !isBgOrAdLib(lines[it]) }
                 if (nextMainIdx != null) {
                     val nextMain = lines[nextMainIdx]
                     val gapStart = if (line.endMs > line.startMs) line.endMs else line.startMs + 3500L
@@ -182,7 +201,10 @@ fun SyncedLyricsView(
         val activeBreakLineIdx = breaksBeforeLine.entries.firstOrNull { (_, gap) ->
             posMs >= gap.startMs && posMs < gap.endMs
         }?.key
-        activeBreakLineIdx ?: lines.indexOfLast { it.startMs <= posMs }.coerceIn(0, lines.lastIndex)
+        activeBreakLineIdx
+            ?: lines.indexOfLast { !isBgOrAdLib(it) && it.startMs <= posMs }
+                .takeIf { it >= 0 }
+            ?: lines.indexOfLast { it.startMs <= posMs }.coerceIn(0, lines.lastIndex)
     } else {
         -1
     }
@@ -200,83 +222,6 @@ fun SyncedLyricsView(
 
     Box(modifier = modifier.fillMaxWidth()) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Apple Music–style full-screen header
-            AnimatedVisibility(
-                visible = isFullScreen,
-                enter = fadeIn(tween(220)) + expandVertically(tween(220)),
-                exit = fadeOut(tween(180)) + shrinkVertically(tween(180)),
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 10.dp, bottom = 6.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .width(38.dp)
-                                .height(4.dp)
-                                .clip(RoundedCornerShape(50))
-                                .background(Color.White.copy(alpha = 0.34f))
-                                .clickable { onToggleFullScreen() },
-                        )
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 24.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        if (trackArtworkUrl.isNotBlank()) {
-                            AsyncImage(
-                                model = trackArtworkUrl,
-                                contentDescription = trackTitle,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .border(0.6.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(10.dp)),
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = trackTitle,
-                                color = Color.White,
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = trackArtist,
-                                color = Color.White.copy(alpha = 0.68f),
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.16f))
-                                .clickable { onToggleFullScreen() },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.CloseFullscreen,
-                                contentDescription = "Exit full screen lyrics",
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    }
-                }
-            }
-
             if (isResyncing || !resyncStatusMessage.isNullOrBlank()) {
                 Row(
                     modifier = Modifier
@@ -531,13 +476,21 @@ fun SyncedLyricsView(
                         posMs < gapBefore.endMs
                     val isAnyBreakActive = result.timingType.isSynced &&
                         breaksBeforeLine.values.any { posMs >= it.startMs && posMs < it.endMs }
-                    val isCurrent = result.timingType.isSynced && origIdx == activeLineIndex && !isAnyBreakActive
+                    val isBgLine = isBgOrAdLib(line)
+                    val isBgSinging = isBgLine && result.timingType.isSynced && posMs in line.startMs..line.endMs
+                    val isCurrent = (result.timingType.isSynced && origIdx == activeLineIndex && !isAnyBreakActive) || isBgSinging
                     val distance = if (activeLineIndex >= 0) kotlin.math.abs(origIdx - activeLineIndex) else 0
 
                     // Inline: ONLY highlight playing line & blur top/bottom ~50%
                     // Full-screen Apple Music: bright crisp active line, graceful depth fade & blur
                     val targetAlpha = when {
                         result.timingType == LyricTimingType.PLAIN -> 0.94f
+                        isBgSinging -> 0.88f
+                        isBgLine -> when {
+                            distance <= 1 -> 0.42f
+                            distance == 2 -> 0.24f
+                            else -> 0.14f
+                        }
                         isCurrent -> 1f
                         isBreakActive -> 0.48f
                         isFullScreen -> when (distance) {
@@ -553,7 +506,7 @@ fun SyncedLyricsView(
                             else -> 0.14f
                         }
                     }
-                    val blurDp = if (result.timingType.isSynced && !isCurrent && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    val blurDp = if (result.timingType.isSynced && !isCurrent && !isBgSinging && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                         if (isFullScreen) {
                             when (distance) {
                                 1 -> 1.4.dp
@@ -591,6 +544,7 @@ fun SyncedLyricsView(
 
                     val targetScale = when {
                         result.timingType == LyricTimingType.PLAIN -> 1f
+                        isBgLine -> if (isBgSinging) 0.98f else 0.90f
                         isFullScreen -> if (isCurrent) 1.035f else 0.96f
                         isCurrent -> 1.09f
                         distance == 1 -> 0.90f
@@ -604,13 +558,13 @@ fun SyncedLyricsView(
                     )
 
                     val mainFontSize = when {
-                        line.isBackground -> if (isFullScreen) 21f else 17f
+                        isBgLine -> if (isFullScreen) 21f else 17f
                         isFullScreen -> 32f
                         result.timingType == LyricTimingType.PLAIN -> 19f
                         else -> 24f
                     }
                     val mainLineHeight = when {
-                        line.isBackground -> if (isFullScreen) 27f else 22f
+                        isBgLine -> if (isFullScreen) 27f else 22f
                         isFullScreen -> 39f
                         result.timingType == LyricTimingType.PLAIN -> 25f
                         else -> 31f
@@ -689,7 +643,7 @@ fun SyncedLyricsView(
                                     color = color,
                                     fontSize = mainFontSize.sp,
                                     fontWeight = FontWeight.Bold,
-                                    fontStyle = if (line.isBackground) FontStyle.Italic else FontStyle.Normal,
+                                    fontStyle = if (isBgLine) FontStyle.Italic else FontStyle.Normal,
                                     lineHeight = mainLineHeight.sp,
                                     textAlign = if (isFullScreen) TextAlign.Start else TextAlign.Center,
                                 )
@@ -778,131 +732,23 @@ fun SyncedLyricsView(
             }
         }
 
-        // Authentic Apple Music–style bottom bar inside Full Screen mode
-        AnimatedVisibility(
-            visible = isFullScreen && result != null,
-            enter = fadeIn(tween(220)) + expandVertically(tween(220)),
-            exit = fadeOut(tween(180)) + shrinkVertically(tween(180)),
-        ) {
-            val dur = if (totalDurationMs > 0L) totalDurationMs else (lines.lastOrNull()?.endMs ?: 30_000L)
-            val frac = (posMs.toFloat() / dur.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
-            val remainingMs = (dur - posMs).coerceAtLeast(0L)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                LiquidGlassSlider(
-                    valueFraction = frac,
-                    onValueFractionChange = { newFrac -> onSeekSlider((newFrac * dur).toLong()) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(formatTime(posMs), color = Color.White.copy(alpha = 0.72f), fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
-                    Text("-${formatTime(remainingMs)}", color = Color.White.copy(alpha = 0.72f), fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 2.dp, bottom = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    // Romanize toggle button
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(if (showRomanization) Color.White else Color.White.copy(alpha = 0.14f))
-                            .clickable { onToggleRomanization() },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Rounded.Translate,
-                            contentDescription = "Romanize",
-                            tint = if (showRomanization) Color.Black else Color.White,
-                            modifier = Modifier.size(19.dp),
-                        )
-                    }
-                    // Translate toggle button
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(if (showTranslation) Color.White else Color.White.copy(alpha = 0.14f))
-                            .clickable { onToggleTranslation() },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Rounded.GTranslate,
-                            contentDescription = "Translate",
-                            tint = if (showTranslation) Color.Black else Color.White,
-                            modifier = Modifier.size(19.dp),
-                        )
-                    }
-                    // Center Apple Music Play/Pause button
-                    Box(
-                        modifier = Modifier
-                            .size(58.dp)
-                            .clip(CircleShape)
-                            .background(Color.White)
-                            .clickable { onToggleClock() },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = if (isClockRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            contentDescription = "Play/Pause",
-                            tint = Color.Black,
-                            modifier = Modifier.size(32.dp),
-                        )
-                    }
-                    // Sources button
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.14f))
-                            .clickable { showVersionPicker = true },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Rounded.Tune,
-                            contentDescription = "Sources",
-                            tint = Color.White,
-                            modifier = Modifier.size(19.dp),
-                        )
-                    }
-                    // Re-sync button
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.14f))
-                            .clickable(enabled = !isResyncing) { onResyncLive() },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (isResyncing) {
-                            CircularProgressIndicator(color = Color.White, strokeWidth = 1.8.dp, modifier = Modifier.size(17.dp))
-                        } else {
-                            Icon(
-                                Icons.Rounded.Sync,
-                                contentDescription = "Re-sync",
-                                tint = Color.White,
-                                modifier = Modifier.size(19.dp),
-                            )
-                        }
-                    }
-                }
-            }
-        }
         }
 
-        // Floating bottom-right controls (shown only in inline mode)
-        if (!isFullScreen) {
+        // Floating bottom-right controls:
+        // - Full screen mode: ONLY the exit full-screen button (lyrics only!)
+        // - Inline mode: Full-screen toggle ABOVE the Re-sync pill
+        if (isFullScreen) {
+            GlassCircleButton(
+                icon = Icons.Rounded.CloseFullscreen,
+                contentDescription = "Exit full screen lyrics",
+                onClick = onToggleFullScreen,
+                size = 46.dp,
+                tint = Color.White,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 20.dp, bottom = 24.dp),
+            )
+        } else {
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)

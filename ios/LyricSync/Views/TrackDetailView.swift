@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct TrackDetailView: View {
     @EnvironmentObject private var vm: AppViewModel
@@ -179,6 +180,15 @@ struct TrackDetailView: View {
                 .environmentObject(vm)
                 .preferredColorScheme(vm.preferredColorScheme)
         }
+        .onChange(of: inAppleFullScreen) { _, on in
+            UIApplication.shared.isIdleTimerDisabled = on
+        }
+        .onAppear {
+            UIApplication.shared.isIdleTimerDisabled = inAppleFullScreen
+        }
+        .onDisappear {
+            UIApplication.shared.isIdleTimerDisabled = false
+        }
     }
 
     // Inline Lyrics: Center zoom-in effect, highlight ONLY the playing line, blur top & bottom ~50%
@@ -203,20 +213,23 @@ struct TrackDetailView: View {
                             LazyVStack(spacing: 22) {
                                 Spacer().frame(height: max(36, geo.size.height * 0.40))
                                 ForEach(Array(result.lines.enumerated()), id: \.element.id) { idx, line in
-                                    let isActive = idx == activeIdx
+                                    let isBgLine = isBgOrAdLib(line)
+                                    let isBgSinging = isBgLine && posMs >= line.startMs && posMs <= line.endMs
+                                    let isActive = idx == activeIdx || isBgSinging
                                     let dist = abs(idx - activeIdx)
                                     let showRom = vm.settings.showRomanization && !(line.romanizedText ?? "").isEmpty
                                     let primaryText = showRom ? (line.romanizedText ?? line.text) : line.text
-                                    let lineOpacity: Double = isActive ? 1.0 : (dist == 1 ? 0.42 : (dist == 2 ? 0.28 : 0.16))
-                                    let lineBlur: CGFloat = isActive ? 0 : (dist == 1 ? 2.4 : (dist == 2 ? 4.2 : 6.0))
-                                    let lineScale: CGFloat = isActive ? 1.08 : (dist == 1 ? 0.90 : 0.83)
+                                    let lineOpacity: Double = isBgSinging ? 0.88 : (isBgLine ? (dist <= 1 ? 0.42 : (dist == 2 ? 0.24 : 0.14)) : (isActive ? 1.0 : (dist == 1 ? 0.42 : (dist == 2 ? 0.28 : 0.16))))
+                                    let lineBlur: CGFloat = (isActive || isBgSinging) ? 0 : (dist == 1 ? 2.4 : (dist == 2 ? 4.2 : 6.0))
+                                    let lineScale: CGFloat = isBgLine ? (isBgSinging ? 0.98 : 0.88) : (isActive ? 1.08 : (dist == 1 ? 0.90 : 0.83))
 
                                     Button {
                                         vm.seekActive(toMs: line.startMs)
                                     } label: {
                                         VStack(spacing: 4) {
                                             Text(primaryText)
-                                                .font(.system(size: 23, weight: .bold))
+                                                .font(.system(size: isBgLine ? 17 : 23, weight: .bold))
+                                                .italic(isBgLine)
                                                 .foregroundStyle(mono.fg)
                                                 .multilineTextAlignment(.center)
                                             if showRom {
@@ -306,83 +319,37 @@ struct TrackDetailView: View {
         }
     }
 
-    // Exact Apple Music–style Full Screen Live Lyrics
+    // Exact Apple Music–style Full Screen Live Lyrics (Lyrics ONLY + floating exit button)
     @ViewBuilder
     private func appleMusicFullScreenLyricsView() -> some View {
         let posMs = vm.effectivePositionMs + vm.lyricsOffsetMs
-        let durMs = max(1000, vm.effectiveDurationMs)
 
-        VStack(spacing: 0) {
-            // Subtle Apple Music grabber + mini track bar
-            Capsule()
-                .fill(Color.white.opacity(0.35))
-                .frame(width: 38, height: 4)
-                .padding(.top, 8)
-                .padding(.bottom, 10)
-                .onTapGesture {
-                    withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
-                        vm.isFullScreenLyrics = false
-                    }
-                }
-
-            HStack(spacing: 12) {
-                AsyncImage(url: URL(string: track.artworkUrl)) { img in
-                    img.resizable().aspectRatio(contentMode: .fill)
-                } placeholder: {
-                    RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.15))
-                }
-                .frame(width: 48, height: 48)
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(track.title)
-                        .font(.system(size: 17, weight: .bold))
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                    Text(track.artist)
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.68))
-                        .lineLimit(1)
-                }
-                Spacer()
-                Button {
-                    withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
-                        vm.isFullScreenLyrics = false
-                    }
-                } label: {
-                    Image(systemName: "arrow.down.right.and.arrow.up.left")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 34, height: 34)
-                        .background(Color.white.opacity(0.16), in: Circle())
-                }
-                .buttonStyle(.plain)
-            }
-            .padding(.horizontal, 24)
-            .padding(.bottom, 10)
-
-            // Huge left-aligned Apple Music lyrics flow
+        ZStack(alignment: .bottomTrailing) {
             if let result = vm.lyrics, !result.lines.isEmpty {
                 let activeIdx = activeLineIndex(for: result.lines, positionMs: posMs)
                 GeometryReader { geo in
                     ScrollViewReader { proxy in
                         ScrollView(showsIndicators: false) {
                             LazyVStack(alignment: .leading, spacing: 26) {
-                                Spacer().frame(height: max(28, geo.size.height * 0.16))
+                                Spacer().frame(height: max(42, geo.size.height * 0.22))
                                 ForEach(Array(result.lines.enumerated()), id: \.element.id) { idx, line in
-                                    let isActive = idx == activeIdx
+                                    let isBgLine = isBgOrAdLib(line)
+                                    let isBgSinging = isBgLine && posMs >= line.startMs && posMs <= line.endMs
+                                    let isActive = idx == activeIdx || isBgSinging
                                     let dist = abs(idx - activeIdx)
                                     let showRom = vm.settings.showRomanization && !(line.romanizedText ?? "").isEmpty
                                     let primaryText = showRom ? (line.romanizedText ?? line.text) : line.text
-                                    let op: Double = isActive ? 1.0 : (dist == 1 ? 0.42 : (dist == 2 ? 0.28 : 0.15))
-                                    let bl: CGFloat = isActive ? 0 : (dist == 1 ? 1.4 : (dist == 2 ? 2.8 : 4.4))
+                                    let op: Double = isBgSinging ? 0.88 : (isBgLine ? (dist <= 1 ? 0.42 : (dist == 2 ? 0.24 : 0.14)) : (isActive ? 1.0 : (dist == 1 ? 0.42 : (dist == 2 ? 0.28 : 0.15))))
+                                    let bl: CGFloat = (isActive || isBgSinging) ? 0 : (dist == 1 ? 1.4 : (dist == 2 ? 2.8 : 4.4))
+                                    let sc: CGFloat = isBgLine ? (isBgSinging ? 0.98 : 0.90) : (isActive ? 1.03 : 0.96)
 
                                     Button {
                                         vm.seekActive(toMs: line.startMs)
                                     } label: {
                                         VStack(alignment: .leading, spacing: 4) {
                                             Text(primaryText)
-                                                .font(.system(size: 31, weight: .bold, design: .rounded))
+                                                .font(.system(size: isBgLine ? 21 : 31, weight: .bold, design: .rounded))
+                                                .italic(isBgLine)
                                                 .foregroundStyle(.white)
                                                 .multilineTextAlignment(.leading)
                                             if showRom {
@@ -398,7 +365,7 @@ struct TrackDetailView: View {
                                             }
                                         }
                                         .frame(maxWidth: .infinity, alignment: .leading)
-                                        .scaleEffect(isActive ? 1.03 : 0.96, anchor: .leading)
+                                        .scaleEffect(sc, anchor: .leading)
                                         .blur(radius: bl)
                                         .opacity(op)
                                         .animation(.spring(response: 0.36, dampingFraction: 0.82), value: activeIdx)
@@ -406,7 +373,7 @@ struct TrackDetailView: View {
                                     .buttonStyle(.plain)
                                     .id(line.id)
                                 }
-                                Spacer().frame(height: max(100, geo.size.height * 0.35))
+                                Spacer().frame(height: max(120, geo.size.height * 0.36))
                             }
                             .padding(.horizontal, 26)
                         }
@@ -420,66 +387,26 @@ struct TrackDetailView: View {
                     }
                 }
             } else {
-                Spacer()
+                Color.clear
             }
 
-            // Authentic Apple Music bottom scrubber + Play/Pause controls
-            VStack(spacing: 10) {
-                Slider(
-                    value: Binding(
-                        get: { Double(min(durMs, max(0, posMs))) },
-                        set: { newMs in vm.seekActive(toMs: Int(newMs)) }
-                    ),
-                    in: 0...Double(durMs)
-                )
-                .tint(.white)
-
-                HStack {
-                    Text(formatTime(max(0, posMs)))
-                    Spacer()
-                    Text("-\(formatTime(max(0, durMs - posMs)))")
+            // Floating exit full-screen button ONLY
+            Button {
+                withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
+                    vm.isFullScreenLyrics = false
                 }
-                .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
-                .foregroundStyle(.white.opacity(0.72))
-
-                HStack {
-                    appleControlButton(icon: "character.bubble", active: vm.settings.showRomanization) {
-                        var next = vm.settings; next.showRomanization.toggle(); vm.updateSettings(next)
-                    }
-                    Spacer()
-                    appleControlButton(icon: "globe", active: vm.settings.showTranslation) {
-                        var next = vm.settings; next.showTranslation.toggle(); vm.updateSettings(next)
-                    }
-                    Spacer()
-                    Button { vm.togglePlayOrClock() } label: {
-                        Image(systemName: (vm.isPreviewSyncActive ? vm.isPreviewPlaying : vm.isClockRunning) ? "pause.fill" : "play.fill")
-                            .font(.system(size: 26, weight: .bold))
-                            .foregroundStyle(.black)
-                            .frame(width: 60, height: 60)
-                            .background(Color.white, in: Circle())
-                    }
-                    .buttonStyle(.plain)
-                    Spacer()
-                    appleControlButton(icon: "slider.horizontal.3", active: false) { showSourcesSheet = true }
-                    Spacer()
-                    appleControlButton(icon: "waveform", active: false) { vm.startResync() }
-                }
-                .padding(.top, 4)
+            } label: {
+                Image(systemName: "arrow.down.right.and.arrow.up.left")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 46, height: 46)
+                    .background(.ultraThinMaterial, in: Circle())
+                    .overlay(Circle().stroke(Color.white.opacity(0.28), lineWidth: 0.9))
             }
-            .padding(.horizontal, 26)
-            .padding(.bottom, 18)
+            .buttonStyle(.plain)
+            .padding(.trailing, 20)
+            .padding(.bottom, 24)
         }
-    }
-
-    private func appleControlButton(icon: String, active: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: icon)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(active ? .black : .white)
-                .frame(width: 40, height: 40)
-                .background(active ? Color.white : Color.white.opacity(0.14), in: Circle())
-        }
-        .buttonStyle(.plain)
     }
 
     private func emptyLyricsView(mono: MonoPalette) -> some View {
@@ -519,7 +446,19 @@ struct TrackDetailView: View {
         .buttonStyle(.plain)
     }
 
+    private func isBgOrAdLib(_ line: LyricLine) -> Bool {
+        let t = line.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return t.hasPrefix("(") && t.hasSuffix(")") && t.count <= 36
+    }
+
     private func activeLineIndex(for lines: [LyricLine], positionMs: Int) -> Int {
+        var bestMain: Int? = nil
+        for (idx, line) in lines.enumerated() {
+            if !isBgOrAdLib(line) && line.startMs <= positionMs {
+                bestMain = idx
+            }
+        }
+        if let bestMain { return bestMain }
         var best = 0
         for (idx, line) in lines.enumerated() {
             if line.startMs <= positionMs { best = idx } else { break }

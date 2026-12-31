@@ -4,6 +4,7 @@ enum AppTab: String, CaseIterable, Identifiable {
     case home = "Sync"
     case library = "Library"
     case charts = "Charts"
+    case artists = "Artists"
     case settings = "Settings"
     var id: String { rawValue }
     var icon: String {
@@ -11,6 +12,7 @@ enum AppTab: String, CaseIterable, Identifiable {
         case .home: return "waveform"
         case .library: return "books.vertical.fill"
         case .charts: return "chart.line.uptrend.xyaxis"
+        case .artists: return "person.2.fill"
         case .settings: return "gearshape.fill"
         }
     }

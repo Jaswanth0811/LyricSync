@@ -48,6 +48,7 @@ enum class AppScreen {
     HOME,
     LIBRARY,
     CHARTS,
+    ARTISTS,
     SEARCH,
     TRACK_DETAIL,
     ARTIST_PROFILE,
@@ -171,6 +172,49 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 artistProfileStack = listOf(info),
                 backStack = if (state.screen == AppScreen.ARTIST_PROFILE) state.backStack else state.backStack + state.screen,
                 screen = AppScreen.ARTIST_PROFILE,
+            )
+        }
+    }
+
+    fun openArtistByName(name: String, artworkHint: String = "") {
+        val cleanName = name.trim()
+        if (cleanName.isBlank()) return
+        memberProfileJob?.cancel()
+        val cached = SongInfoRepository.getCachedArtistProfile(cleanName)
+        val seeded = cached ?: ArtistInfo(
+            name = cleanName,
+            type = "Artist",
+            imageUrl = artworkHint,
+            heroImageUrl = artworkHint,
+            verified = false,
+        )
+        _uiState.update { state ->
+            state.copy(
+                artistProfileStack = listOf(seeded),
+                backStack = if (state.screen == AppScreen.ARTIST_PROFILE) state.backStack else state.backStack + state.screen,
+                screen = AppScreen.ARTIST_PROFILE,
+            )
+        }
+        if (cached != null && cached.bio.isNotBlank()) {
+            enqueueImageUrls(listOf(cached.imageUrl, cached.heroImageUrl))
+            return
+        }
+        memberProfileJob = viewModelScope.launch {
+            SongInfoRepository.fetchArtistProfile(
+                memberName = cleanName,
+                initialImageUrl = artworkHint,
+                onProgress = { updated ->
+                    _uiState.update { st ->
+                        if (st.artistProfileStack.isNotEmpty() &&
+                            st.artistProfileStack.first().name.equals(cleanName, ignoreCase = true)
+                        ) {
+                            val mutable = st.artistProfileStack.toMutableList()
+                            mutable[0] = updated
+                            st.copy(artistProfileStack = mutable)
+                        } else st
+                    }
+                    enqueueImageUrls(listOf(updated.imageUrl, updated.heroImageUrl))
+                },
             )
         }
     }

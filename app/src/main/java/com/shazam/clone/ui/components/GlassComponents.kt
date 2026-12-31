@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Leaderboard
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
@@ -636,6 +637,13 @@ fun GlassFloatingDock(
                 onClick = { onNavigate(AppScreen.CHARTS) },
                 modifier = Modifier.weight(1f),
             )
+            DockTabItem(
+                icon = Icons.Rounded.People,
+                label = "Artists",
+                selected = currentScreen == AppScreen.ARTISTS,
+                onClick = { onNavigate(AppScreen.ARTISTS) },
+                modifier = Modifier.weight(1f),
+            )
         }
 
         // Separate circular Search glass bubble
@@ -703,14 +711,17 @@ private fun DockTabItem(
             imageVector = icon,
             contentDescription = label,
             tint = if (selected) mono.activePillFg else mono.fgSecondary,
-            modifier = Modifier.size(22.dp),
+            modifier = Modifier.size(20.dp),
         )
         Spacer(Modifier.height(2.dp))
         Text(
             text = label,
             color = if (selected) mono.activePillFg else mono.fgSecondary,
-            fontSize = 11.sp,
+            fontSize = 10.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Clip,
         )
     }
 }
