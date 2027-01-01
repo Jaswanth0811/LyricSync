@@ -28,6 +28,9 @@ import android.graphics.drawable.LayerDrawable
 import android.os.Build
 import android.os.IBinder
 import android.os.SystemClock
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.provider.Settings
 import android.text.TextUtils
 import android.util.TypedValue
@@ -68,6 +71,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.URL
 import kotlin.math.abs
+import kotlin.math.hypot
 
 /**
  * Crash-proof floating Liquid Glass overlay matching `Shazam_Liquid_Glass_Overlay-hoeg2a.html`:
@@ -151,6 +155,12 @@ class PopupOverlayService : Service() {
     private var cardPrevBtn: TextView? = null
     private var cardPlayBtn: TextView? = null
     private var cardNextBtn: TextView? = null
+
+    private var closeTargetRoot: FrameLayout? = null
+    private var closeTargetPill: LinearLayout? = null
+    private var closeTargetVisible: Boolean = false
+    private var isOverCloseTarget: Boolean = false
+    private var lyricLineCount: Int = 1
 
     private var artSpinAnimator: ObjectAnimator? = null
     private var snapAnimator: ValueAnimator? = null
@@ -382,7 +392,7 @@ class PopupOverlayService : Service() {
         pFound.addView(fEq, LinearLayout.LayoutParams(dp(14), dp(14)))
         surface.addView(pFound, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
 
-        // ── State 5: LYRICS (236×50dp horizontal single-line pill + 22dp × close dot + 2dp hairline) ──
+        // ── State 5: LYRICS (248×50dp for 1 line, 64dp for 2 lines + 22dp × close dot + 2dp hairline) ──
         val pLyrics = FrameLayout(this).apply {
             visibility = View.GONE
             setOnClickListener { setOverlayState(OverlayState.CARD) }
@@ -390,10 +400,20 @@ class PopupOverlayService : Service() {
         val lRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(15), 0, dp(10), dp(4))
+            setPadding(dp(15), dp(5), dp(10), dp(7))
         }
-        val lSweep = SyllableSweepTextView(this)
-        lRow.addView(lSweep, LinearLayout.LayoutParams(0, dp(32), 1f).apply { rightMargin = dp(8) })
+        val lSweep = SyllableSweepTextView(this).apply {
+            onLineCountChanged = { count ->
+                val clamped = count.coerceIn(1, 2)
+                if (!isDestroyed && clamped != lyricLineCount) {
+                    lyricLineCount = clamped
+                    if (currentState == OverlayState.LYRICS) {
+                        layoutForCurrentState()
+                    }
+                }
+            }
+        }
+        lRow.addView(lSweep, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply { rightMargin = dp(8) })
         val lClose = TextView(this).apply {
             text = "✕"
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
@@ -553,16 +573,15 @@ class PopupOverlayService : Service() {
             y = anchorY
         }
 
-        // Touch handling strictly on the 54dp bubble center area (with drag, spring edge-snap, tap, long-press close)
+        // Touch handling strictly on the 54dp bubble center area:
+        // - Tap Disk in FOUND/LYRICS/CARD -> open the app directly to the live song!
+        // - Hold & drag -> shows bottom Liquid Glass Close box; drop inside to close popup.
+        // - Release elsewhere -> springs cleanly back to the left/right edge.
         var downRawX = 0f
         var downRawY = 0f
         var startWmX = 0
         var startWmY = 0
         var moved = false
-        var downTime = 0L
-        val longPressRunnable = Runnable {
-            if (!moved && !isDestroyed) stopSelfCleanly()
-        }
 
         bGlass.setOnTouchListener { v, ev ->
             if (isDestroyed) return@setOnTouchListener false
@@ -573,32 +592,41 @@ class PopupOverlayService : Service() {
                     downRawY = ev.rawY
                     startWmX = lp.x
                     startWmY = lp.y
-                    downTime = SystemClock.elapsedRealtime()
                     moved = false
                     v.animate().scaleX(0.93f).scaleY(0.93f).setDuration(120L).start()
-                    v.postDelayed(longPressRunnable, 700L)
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = ev.rawX - downRawX
                     val dy = ev.rawY - downRawY
                     if (abs(dx) > dp(6) || abs(dy) > dp(6)) {
-                        moved = true
-                        v.removeCallbacks(longPressRunnable)
+                        if (!moved) {
+                            moved = true
+                            showCloseTarget()
+                        }
                     }
                     val minTop = dp(if (settings.popupSafeZone) 108 else 32)
-                    val maxTop = (screenH - dp(if (currentState == OverlayState.CARD) 240 else 140)).coerceAtLeast(minTop)
+                    // Allow dragging all the way down into the bottom Close box!
+                    val maxTop = (screenH - dp(56)).coerceAtLeast(minTop)
                     lp.x = (startWmX + (if (dockedRight) -dx else dx)).toInt()
                     lp.y = (startWmY + dy).toInt().coerceIn(minTop, maxTop)
                     anchorY = lp.y
                     safeUpdateViewLayout(root, lp)
+                    if (moved) {
+                        setCloseTargetHovered(isPointInCloseTarget(ev.rawX, ev.rawY))
+                    }
                     true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    v.removeCallbacks(longPressRunnable)
                     v.animate().scaleX(1f).scaleY(1f).setDuration(180L).start()
-                    val elapsed = SystemClock.elapsedRealtime() - downTime
-                    if (!moved && elapsed < 700L && ev.actionMasked == MotionEvent.ACTION_UP) {
+                    val shouldClose = moved && isOverCloseTarget && ev.actionMasked == MotionEvent.ACTION_UP
+                    hideCloseTarget()
+                    if (shouldClose) {
+                        vibrateTick(35L)
+                        stopSelfCleanly()
+                        return@setOnTouchListener true
+                    }
+                    if (!moved && ev.actionMasked == MotionEvent.ACTION_UP) {
                         when (currentState) {
                             OverlayState.IDLE -> startListeningFlow()
                             OverlayState.LISTEN -> {
@@ -606,11 +634,16 @@ class PopupOverlayService : Service() {
                                 setOverlayState(OverlayState.IDLE)
                             }
                             OverlayState.MATCH -> {}
-                            OverlayState.FOUND -> if (currentLyrics != null) setOverlayState(OverlayState.LYRICS) else openFullTrackAndClose()
-                            OverlayState.LYRICS -> setOverlayState(OverlayState.CARD)
-                            OverlayState.CARD -> setOverlayState(OverlayState.LYRICS)
+                            OverlayState.FOUND, OverlayState.LYRICS, OverlayState.CARD -> openFullTrackAndClose()
                         }
                     } else if (moved) {
+                        // Clamp bubble vertically back into a comfortable zone when not closing
+                        val minTop = dp(if (settings.popupSafeZone) 108 else 32)
+                        val safeMaxTop = (screenH - dp(if (currentState == OverlayState.CARD) 240 else 140)).coerceAtLeast(minTop)
+                        if (lp.y > safeMaxTop) {
+                            lp.y = safeMaxTop
+                            anchorY = safeMaxTop
+                        }
                         dockedRight = ev.rawX >= screenW / 2f
                         layoutForCurrentState()
                         val targetX = dockedEdgeOffsetX()
@@ -631,6 +664,61 @@ class PopupOverlayService : Service() {
                 }
                 else -> false
             }
+        }
+
+        // Build non-touchable bottom drag-to-close Liquid Glass box
+        val closeRoot = FrameLayout(this).apply {
+            visibility = View.GONE
+            alpha = 0f
+            clipChildren = false
+            clipToPadding = false
+        }
+        val closePill = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            elevation = dpf(14f)
+            setPadding(dp(22), dp(12), dp(22), dp(12))
+            translationY = dpf(24f)
+            background = GradientDrawable().apply {
+                cornerRadius = dpf(999f)
+                setColor(Color.parseColor("#CC262932"))
+                setStroke(dp(1), Color.parseColor("#66FFFFFF"))
+            }
+        }
+        val closeIcon = TextView(this).apply {
+            text = "✕"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            setTypeface(null, Typeface.BOLD)
+            setPadding(0, 0, dp(8), 0)
+        }
+        val closeLabel = TextView(this).apply {
+            text = "Close"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+            setTypeface(null, Typeface.BOLD)
+        }
+        closePill.addView(closeIcon)
+        closePill.addView(closeLabel)
+        closeRoot.addView(
+            closePill,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER,
+            ),
+        )
+        val closeLp = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            overlayType,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            y = dp(48)
         }
 
         // Bind refs
@@ -672,14 +760,94 @@ class PopupOverlayService : Service() {
         cardPlayBtn = cPlay
         cardNextBtn = cNext
 
+        closeTargetRoot = closeRoot
+        closeTargetPill = closePill
+
         applyThemeToViews()
         layoutForCurrentState()
 
         try {
             wm.addView(root, lp)
+            runCatching { wm.addView(closeRoot, closeLp) }
         } catch (e: Exception) {
             showToastSafe("Overlay error: ${e.javaClass.simpleName}")
             stopSelfCleanly()
+        }
+    }
+
+    private fun isPointInCloseTarget(rawX: Float, rawY: Float): Boolean {
+        val cx = screenW / 2f
+        val cy = screenH - dpf(74f)
+        val dist = hypot((rawX - cx).toDouble(), (rawY - cy).toDouble())
+        return dist <= dpf(82f) || (abs(rawX - cx) <= dpf(96f) && rawY >= screenH - dpf(132f))
+    }
+
+    private fun showCloseTarget() {
+        val root = closeTargetRoot ?: return
+        val pill = closeTargetPill ?: return
+        if (closeTargetVisible || isDestroyed) return
+        closeTargetVisible = true
+        isOverCloseTarget = false
+        pill.background = GradientDrawable().apply {
+            cornerRadius = dpf(999f)
+            setColor(Color.parseColor("#CC262932"))
+            setStroke(dp(1), Color.parseColor("#66FFFFFF"))
+        }
+        pill.scaleX = 1f
+        pill.scaleY = 1f
+        root.visibility = View.VISIBLE
+        root.animate().cancel()
+        pill.animate().cancel()
+        root.animate().alpha(1f).setDuration(170L).start()
+        pill.animate().translationY(0f).setDuration(220L).setInterpolator(OvershootInterpolator(0.8f)).start()
+    }
+
+    private fun setCloseTargetHovered(hovered: Boolean) {
+        if (hovered == isOverCloseTarget) return
+        isOverCloseTarget = hovered
+        val pill = closeTargetPill ?: return
+        if (hovered) vibrateTick(22L)
+        pill.background = GradientDrawable().apply {
+            cornerRadius = dpf(999f)
+            if (hovered) {
+                setColor(Color.parseColor("#E6EF4444"))
+                setStroke(dp(1.5f.toInt().coerceAtLeast(1)), Color.parseColor("#CCFFFFFF"))
+            } else {
+                setColor(Color.parseColor("#CC262932"))
+                setStroke(dp(1), Color.parseColor("#66FFFFFF"))
+            }
+        }
+        val targetScale = if (hovered) 1.14f else 1f
+        pill.animate().scaleX(targetScale).scaleY(targetScale).setDuration(140L).start()
+    }
+
+    private fun hideCloseTarget() {
+        val root = closeTargetRoot ?: return
+        val pill = closeTargetPill ?: return
+        closeTargetVisible = false
+        isOverCloseTarget = false
+        root.animate().cancel()
+        pill.animate().cancel()
+        pill.animate().translationY(dpf(24f)).scaleX(1f).scaleY(1f).setDuration(150L).start()
+        root.animate().alpha(0f).setDuration(150L).withEndAction {
+            if (!closeTargetVisible) root.visibility = View.GONE
+        }.start()
+    }
+
+    private fun vibrateTick(ms: Long) {
+        runCatching {
+            val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                vibrator.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE))
+            } else {
+                @Suppress("DEPRECATION")
+                vibrator.vibrate(ms)
+            }
         }
     }
 
@@ -894,7 +1062,7 @@ class PopupOverlayService : Service() {
             OverlayState.LISTEN -> dp(128) to dp(40)
             OverlayState.MATCH -> dp(136) to dp(42)
             OverlayState.FOUND -> minOf(dp(218), screenW - dp(88)) to dp(54)
-            OverlayState.LYRICS -> minOf(dp(236), screenW - dp(88)) to dp(50)
+            OverlayState.LYRICS -> minOf(dp(248), screenW - dp(84)) to dp(if (lyricLineCount >= 2) 64 else 50)
             OverlayState.CARD -> minOf(dp(264), screenW - dp(28)) to dp(152)
         }
 
@@ -1330,6 +1498,9 @@ class PopupOverlayService : Service() {
         stopArtSpin()
         rootFrame?.let { runCatching { wm.removeView(it) } }
         rootFrame = null
+        closeTargetRoot?.let { runCatching { wm.removeView(it) } }
+        closeTargetRoot = null
+        closeTargetPill = null
         runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
         stopSelf()
     }
@@ -1343,6 +1514,9 @@ class PopupOverlayService : Service() {
         stopArtSpin()
         rootFrame?.let { runCatching { wm.removeView(it) } }
         rootFrame = null
+        closeTargetRoot?.let { runCatching { wm.removeView(it) } }
+        closeTargetRoot = null
+        closeTargetPill = null
         scope.cancel()
         super.onDestroy()
     }

@@ -52,7 +52,7 @@
 
 #### Floating Pop-Up & Updates (Android)
 - **Quick Settings Tile overlay** — launch a floating song & lyrics bubble over any app from Android's Quick Settings shade.
-- **6 overlay states** — `IDLE`, `LISTEN`, `MATCH`, `FOUND`, `LYRICS` (single-line syllable sweep pill with `•••` break dots), and `CARD` (expandable mini-player).
+- **6 overlay states** — `IDLE`, `LISTEN`, `MATCH`, `FOUND`, `LYRICS` (auto 1-to-2-line syllable sweep pill with `•••` break dots), and `CARD` (mini-player controls). Tap the spinning **Disk** to open the app directly, or **hold & drag** into the bottom **`✕ Close`** box to dismiss.
 - **Pop-up glass presets** — **Smoky Grey**, **Slate Mist**, and **Soft Pearl**, plus **Safe Zone Positioning**.
 - **Built-in auto-updater** — checks GitHub Releases on launch and in Settings, downloads `LyricSync.apk` inside the app with live progress and speed, validates the APK signature/header, and installs via `FileProvider` (no browser required).
 
@@ -93,10 +93,10 @@ Grab the latest builds from the [Releases](https://github.com/Jaswanth0811/Lyric
 
 | Platform | File | Version | Compatibility | Details |
 | --- | --- | --- | --- | --- |
-| **Android** | [`LyricSync.apk`](https://github.com/Jaswanth0811/LyricSync/releases/latest/download/LyricSync.apk) | `1.0.2` (`versionCode = 20`) | Android 7.0 (`API 24`) – 15 (`API 35`) | Package `com.lyric.sync` |
-| **iOS** | [`LyricSync-iOS.ipa`](https://github.com/Jaswanth0811/LyricSync/releases/latest/download/LyricSync-iOS.ipa) | `1.0.2` (build `5`) | iOS 17.0+ (`arm64`) | Unsigned `.ipa` for AltStore / SideStore / Sideloadly |
+| **Android** | [`LyricSync.apk`](https://github.com/Jaswanth0811/LyricSync/releases/latest/download/LyricSync.apk) | `1.0.3` (`versionCode = 21`) | Android 7.0 (`API 24`) – 15 (`API 35`) | Package `com.lyric.sync` |
+| **iOS** | [`LyricSync-iOS.ipa`](https://github.com/Jaswanth0811/LyricSync/releases/latest/download/LyricSync-iOS.ipa) | `1.0.3` (build `6`) | iOS 17.0+ (`arm64`) | Unsigned `.ipa` for AltStore / SideStore / Sideloadly |
 
-**Android APK SHA-256:** `bb0960047d6afebaed107f3aeb1f54e6ccbf02be22a6adaba6198f3f8267bda6`
+**Android APK SHA-256:** `3a91a55fa6d1e1c6b6b761b7da97b8c8fdf2097d4f6e21bd38493da224b8aa0e`
 
 Android sideloading requires enabling **Install unknown apps** for whichever app you download it with (future updates install directly inside LyricSync). iOS users can sideload `LyricSync-iOS.ipa` with **AltStore**, **SideStore**, or **Sideloadly** using a free Apple ID.
 

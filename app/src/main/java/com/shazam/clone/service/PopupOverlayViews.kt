@@ -378,6 +378,16 @@ class SyllableSweepTextView(context: Context) : View(context) {
     private var instrumentalProgress: Float? = null
     private var spaceW: Float = 4f * density
 
+    // Cached 1- or 2-line layout (recomputed only when line, width, or font changes)
+    private var cachedMaxW: Float = -1f
+    private var cachedRows: List<List<RenderToken>> = emptyList()
+    private var cachedFontSp: Float = 13f
+    private var cachedSpaceW: Float = 4f * density
+    private var lastReportedLineCount: Int = 1
+
+    /** Invoked asynchronously on the main thread when the rendered line count switches between 1 and 2. */
+    var onLineCountChanged: ((Int) -> Unit)? = null
+
     private data class RenderToken(
         val text: String,
         val startMs: Long,
@@ -393,9 +403,9 @@ class SyllableSweepTextView(context: Context) : View(context) {
     fun setStyle(theme: PopupGlassTheme) {
         this.theme = theme
         setTextSizeSp(13f)
-        // Re-measure cached token widths safely if line exists
         if (currentLine != null) {
             tokens = buildTokens(currentLine)
+            invalidateLayoutCache()
         }
         invalidate()
     }
@@ -411,18 +421,34 @@ class SyllableSweepTextView(context: Context) : View(context) {
         spaceW = basePaint.measureText(" ").coerceAtLeast(3f * density)
     }
 
+    private fun invalidateLayoutCache() {
+        cachedMaxW = -1f
+        cachedRows = emptyList()
+    }
+
+    private fun reportLineCountIfChanged(count: Int) {
+        val clamped = count.coerceIn(1, 2)
+        if (clamped != lastReportedLineCount) {
+            lastReportedLineCount = clamped
+            post { onLineCountChanged?.invoke(clamped) }
+        }
+    }
+
     fun setLyricLine(line: LyricLine?, posMs: Long) {
         instrumentalProgress = null
         positionMs = posMs
         if (line != currentLine) {
             currentLine = line
+            setTextSizeSp(13f)
             tokens = buildTokens(line)
+            invalidateLayoutCache()
         }
         invalidate()
     }
 
     fun setInstrumentalDots(progress: Float) {
         instrumentalProgress = progress.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
+        reportLineCountIfChanged(1)
         invalidate()
     }
 
@@ -472,6 +498,106 @@ class SyllableSweepTextView(context: Context) : View(context) {
         }
     }
 
+    private fun rowWidth(row: List<RenderToken>, spW: Float): Float {
+        if (row.isEmpty()) return 0f
+        var sum = 0f
+        for (i in row.indices) {
+            sum += row[i].width
+            if (i < row.lastIndex && row[i].trailingSpace) sum += spW
+        }
+        return sum
+    }
+
+    /**
+     * Groups syllable tokens belonging to the same word so 2-line wrapping only breaks at word boundaries.
+     */
+    private fun groupIntoWordIndices(list: List<RenderToken>): List<IntRange> {
+        val groups = mutableListOf<IntRange>()
+        var start = 0
+        for (i in list.indices) {
+            if (list[i].trailingSpace || i == list.lastIndex) {
+                groups.add(start..i)
+                start = i + 1
+            }
+        }
+        return groups
+    }
+
+    private fun buildLayoutForWidth(maxW: Float): List<List<RenderToken>> {
+        if (tokens.isEmpty()) return emptyList()
+        if (kotlin.math.abs(maxW - cachedMaxW) < 1f && cachedRows.isNotEmpty()) {
+            setTextSizeSp(cachedFontSp)
+            return cachedRows
+        }
+
+        val scaleOptions = floatArrayOf(13f, 12f, 11.2f, 10.5f)
+        // First try single line at default 13sp
+        setTextSizeSp(13f)
+        val baseMeasured = buildTokens(currentLine)
+        val singleW = rowWidth(baseMeasured, spaceW)
+        if (singleW <= maxW || baseMeasured.size <= 1) {
+            cachedMaxW = maxW
+            cachedFontSp = 13f
+            cachedSpaceW = spaceW
+            cachedRows = listOf(baseMeasured)
+            reportLineCountIfChanged(1)
+            return cachedRows
+        }
+
+        // Doesn't fit on 1 line -> wrap into 2 balanced word-boundary lines!
+        val wordGroups = groupIntoWordIndices(baseMeasured)
+        if (wordGroups.size <= 1) {
+            // Single unbreakable word: keep 1 line
+            cachedMaxW = maxW
+            cachedFontSp = 13f
+            cachedSpaceW = spaceW
+            cachedRows = listOf(baseMeasured)
+            reportLineCountIfChanged(1)
+            return cachedRows
+        }
+
+        var chosenFont = 13f
+        var chosenRows: List<List<RenderToken>> = emptyList()
+        var chosenSpace = spaceW
+
+        for (sp in scaleOptions) {
+            setTextSizeSp(sp)
+            val measured = buildTokens(currentLine)
+            val groups = groupIntoWordIndices(measured)
+            if (groups.size <= 1) continue
+
+            var bestRows: List<List<RenderToken>>? = null
+            var bestMaxRowW = Float.MAX_VALUE
+            for (splitWordIdx in 1 until groups.size) {
+                val r1End = groups[splitWordIdx - 1].last
+                val r1 = measured.subList(0, r1End + 1)
+                val r2 = measured.subList(r1End + 1, measured.size)
+                val w1 = rowWidth(r1, spaceW)
+                val w2 = rowWidth(r2, spaceW)
+                val maxRowW = max(w1, w2)
+                if (maxRowW < bestMaxRowW) {
+                    bestMaxRowW = maxRowW
+                    bestRows = listOf(r1, r2)
+                }
+            }
+
+            if (bestRows != null) {
+                chosenFont = sp
+                chosenRows = bestRows
+                chosenSpace = spaceW
+                if (bestMaxRowW <= maxW) break
+            }
+        }
+
+        setTextSizeSp(chosenFont)
+        cachedMaxW = maxW
+        cachedFontSp = chosenFont
+        cachedSpaceW = chosenSpace
+        cachedRows = chosenRows.ifEmpty { listOf(baseMeasured) }
+        reportLineCountIfChanged(cachedRows.size)
+        return cachedRows
+    }
+
     override fun onDraw(canvas: Canvas) {
         if (width <= 0 || height <= 0) return
 
@@ -507,76 +633,84 @@ class SyllableSweepTextView(context: Context) : View(context) {
         }
         basePaint.color = dimCol
 
+        val rows = buildLayoutForWidth(maxW)
+        if (rows.isEmpty()) return
+
         val fm = basePaint.fontMetrics
-        val baselineY = (height - (fm.descent - fm.ascent)) / 2f - fm.ascent
-
-        // Horizontal auto-scroll if a lyric line is wider than the compact pill so the active word stays visible
-        var activeTokenCenterX = 0f
-        var totalW = 0f
-        var cursorX = 0f
-        for (tok in tokens) {
-            if (positionMs in tok.startMs..tok.endMs) {
-                activeTokenCenterX = cursorX + tok.width / 2f
-            } else if (positionMs > tok.endMs) {
-                activeTokenCenterX = cursorX + tok.width
-            }
-            cursorX += tok.width + if (tok.trailingSpace) spaceW else 0f
-        }
-        totalW = cursorX
-
-        val scrollX = if (totalW > maxW) {
-            (activeTokenCenterX - maxW * 0.42f).coerceIn(0f, totalW - maxW)
-        } else 0f
+        val lineH = (fm.descent - fm.ascent)
+        val rowGap = if (rows.size > 1) 2.5f * density else 0f
+        val blockH = lineH * rows.size + rowGap * (rows.size - 1)
+        val topY = (height - blockH) / 2f
 
         canvas.save()
         canvas.clipRect(paddingLeft.toFloat(), 0f, (width - paddingRight).toFloat(), height.toFloat())
-        var x = paddingLeft.toFloat() - scrollX
 
-        for (tok in tokens) {
-            val tokW = tok.width
-            val nextX = x + tokW + if (tok.trailingSpace) spaceW else 0f
-            if (nextX < 0f) {
-                x = nextX
-                continue
+        for (rIdx in rows.indices) {
+            val row = rows[rIdx]
+            val rW = rowWidth(row, cachedSpaceW)
+            val baselineY = topY + rIdx * (lineH + rowGap) - fm.ascent
+
+            // Only scroll horizontally if even a 2-line split at 10.5sp still exceeds maxW
+            var activeCenterX = 0f
+            var cursorX = 0f
+            for (i in row.indices) {
+                val tok = row[i]
+                if (positionMs in tok.startMs..tok.endMs) activeCenterX = cursorX + tok.width / 2f
+                else if (positionMs > tok.endMs) activeCenterX = cursorX + tok.width
+                cursorX += tok.width + if (i < row.lastIndex && tok.trailingSpace) cachedSpaceW else 0f
             }
-            if (x > width.toFloat()) break
+            val scrollX = if (rW > maxW) {
+                (activeCenterX - maxW * 0.42f).coerceIn(0f, rW - maxW)
+            } else 0f
 
-            val isBefore = positionMs <= tok.startMs
-            val isDone = positionMs >= tok.endMs
-            val isActive = !isBefore && !isDone
-            val fillFrac = when {
-                isBefore -> 0f
-                isDone -> 1f
-                else -> ((positionMs - tok.startMs).toFloat() / max(1L, tok.endMs - tok.startMs).toFloat())
-                    .takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
-            }
+            var x = paddingLeft.toFloat() - scrollX
+            for (i in row.indices) {
+                val tok = row[i]
+                val tokW = tok.width
+                val nextX = x + tokW + if (i < row.lastIndex && tok.trailingSpace) cachedSpaceW else 0f
+                if (nextX < 0f) {
+                    x = nextX
+                    continue
+                }
+                if (x > width.toFloat()) break
 
-            canvas.save()
-            if (isActive && tokW.isFinite() && tokW > 1f) {
-                canvas.translate(0f, -0.8f * density)
-                canvas.scale(1.04f, 1.04f, x + tokW / 2f, baselineY)
-            }
+                val isBefore = positionMs <= tok.startMs
+                val isDone = positionMs >= tok.endMs
+                val isActive = !isBefore && !isDone
+                val fillFrac = when {
+                    isBefore -> 0f
+                    isDone -> 1f
+                    else -> ((positionMs - tok.startMs).toFloat() / max(1L, tok.endMs - tok.startMs).toFloat())
+                        .takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
+                }
 
-            if (fillFrac <= 0.01f) {
-                fillPaint.shader = null
-                canvas.drawText(tok.text, x, baselineY, basePaint)
-            } else if (fillFrac >= 0.99f || tokW <= 1.5f || !x.isFinite() || !tokW.isFinite()) {
-                fillPaint.shader = null
-                fillPaint.color = activeCol
-                canvas.drawText(tok.text, x, baselineY, fillPaint)
-            } else {
-                canvas.drawText(tok.text, x, baselineY, basePaint)
-                fillPaint.shader = null
-                fillPaint.color = activeCol
-                val clipRight = (x + tokW * fillFrac).coerceIn(x, x + tokW)
                 canvas.save()
-                canvas.clipRect(x, 0f, clipRight, height.toFloat())
-                canvas.drawText(tok.text, x, baselineY, fillPaint)
-                canvas.restore()
-            }
-            canvas.restore()
+                if (isActive && tokW.isFinite() && tokW > 1f) {
+                    canvas.translate(0f, -0.7f * density)
+                    canvas.scale(1.035f, 1.035f, x + tokW / 2f, baselineY)
+                }
 
-            x = nextX
+                if (fillFrac <= 0.01f) {
+                    fillPaint.shader = null
+                    canvas.drawText(tok.text, x, baselineY, basePaint)
+                } else if (fillFrac >= 0.99f || tokW <= 1.5f || !x.isFinite() || !tokW.isFinite()) {
+                    fillPaint.shader = null
+                    fillPaint.color = activeCol
+                    canvas.drawText(tok.text, x, baselineY, fillPaint)
+                } else {
+                    canvas.drawText(tok.text, x, baselineY, basePaint)
+                    fillPaint.shader = null
+                    fillPaint.color = activeCol
+                    val clipRight = (x + tokW * fillFrac).coerceIn(x, x + tokW)
+                    canvas.save()
+                    canvas.clipRect(x, 0f, clipRight, height.toFloat())
+                    canvas.drawText(tok.text, x, baselineY, fillPaint)
+                    canvas.restore()
+                }
+                canvas.restore()
+
+                x = nextX
+            }
         }
         canvas.restore()
     }
