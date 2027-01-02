@@ -93,13 +93,13 @@ Grab the latest builds from the [Releases](https://github.com/Jaswanth0811/Lyric
 
 | Platform | File | Version | Compatibility | Details |
 | --- | --- | --- | --- | --- |
-| **Android** | [`LyricSync.apk`](https://github.com/Jaswanth0811/LyricSync/releases/latest/download/LyricSync.apk) | `1.0.5.1` (`versionCode = 24`) | Android 7.0 (`API 24`) – 15 (`API 35`) | Package `com.lyric.sync` |
-| **iOS** | [`LyricSync-iOS.ipa`](https://github.com/Jaswanth0811/LyricSync/releases/latest/download/LyricSync-iOS.ipa) | `1.0.5.1` (build `9`) | iOS 17.0+ (`arm64`) | Unsigned `.ipa` for AltStore / SideStore / Sideloadly |
+| **Android** | [`LyricSync.apk`](https://github.com/Jaswanth0811/LyricSync/releases/latest/download/LyricSync.apk) | `1.0.6` (`versionCode = 25`) | Android 7.0 (`API 24`) – 15 (`API 35`) | Package `com.lyric.sync` |
+| **iOS** | [`LyricSync-iOS.ipa`](https://github.com/Jaswanth0811/LyricSync/releases/latest/download/LyricSync-iOS.ipa) | `1.0.6` (build `10`) | iOS 17.0+ (`arm64`) | Unsigned `.ipa` for AltStore / SideStore / Sideloadly |
 
-**Android APK SHA-256:** `371f74ca70aa9796baecfae87e6be5a64ff41d3a4190363a4c7c6ec4558bcfff`  
+**Android APK SHA-256:** `8167424e1cfc20daa87a583754c1912b4b64f49be481af4c872f3620571c8758`  
 **Android Signing Cert SHA-256:** `a51a46020e44f3e8bd158793010bcdf089f9216ab05545b334731b9590d8bafb`
 
-Android sideloading requires enabling **Install unknown apps** for whichever app you download it with (future updates install directly inside LyricSync). *Switching from an older `debug.keystore`-signed build (`v1.0.0`–`v1.0.5.1` pre-re-sign) requires a one-time uninstall; all future releases use this permanent release key.* iOS users can sideload `LyricSync-iOS.ipa` with **AltStore**, **SideStore**, or **Sideloadly** using a free Apple ID.
+Android sideloading requires enabling **Install unknown apps** for whichever app you download it with (future updates install directly inside LyricSync). *Switching from an older `debug.keystore`-signed build (`v1.0.0`–`v1.0.5`) requires a one-time uninstall; all future releases use this permanent release key.* iOS users can sideload `LyricSync-iOS.ipa` with **AltStore**, **SideStore**, or **Sideloadly** using a free Apple ID.
 
 </div>
 

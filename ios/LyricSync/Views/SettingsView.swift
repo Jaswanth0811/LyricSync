@@ -216,7 +216,7 @@ struct SettingsView: View {
                             Divider().background(mono.divider)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("LyricSync").font(.system(size: 16, weight: .bold)).foregroundStyle(mono.fg)
-                                Text("Version 1.0.5.1 (iOS)").font(.system(size: 13)).foregroundStyle(mono.fgSecondary)
+                                Text("Version 1.0.6 (iOS)").font(.system(size: 13)).foregroundStyle(mono.fgSecondary)
                             }
                         }
                         .padding(16)
