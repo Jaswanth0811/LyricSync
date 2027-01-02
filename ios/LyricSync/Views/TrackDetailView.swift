@@ -6,7 +6,7 @@ struct TrackDetailView: View {
     let track: TrackItem
 
     var body: some View {
-        TrackDetailBody(track: track, ytPlayer: vm.youtubePlayer)
+        TrackDetailBody(ytPlayer: vm.youtubePlayer, track: track)
     }
 }
 
