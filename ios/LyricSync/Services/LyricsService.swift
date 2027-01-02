@@ -1,7 +1,7 @@
 import Foundation
 
 enum LyricsService {
-    private static let userAgent = "LyricSync-iOS/1.0.3 (https://github.com/Jaswanth0811/LyricSync; iOS)"
+    private static let userAgent = "LyricSync-iOS/1.0.4 (https://github.com/Jaswanth0811/LyricSync; iOS)"
 
     static func fetchBestLyrics(
         track: TrackItem,
@@ -462,7 +462,151 @@ enum LyricsService {
         return out
     }
 
-    private static func fetchTranslatedLines(_ lines: [String], targetLang: String) async -> [String] {
+    private static func parseGeminiJsonArray(_ responseData: Data) -> [String]? {
+        guard let root = (try? JSONSerialization.jsonObject(with: responseData)) as? [String: Any],
+              let candidates = root["candidates"] as? [[String: Any]],
+              let first = candidates.first,
+              let content = first["content"] as? [String: Any],
+              let parts = content["parts"] as? [[String: Any]] else {
+            return nil
+        }
+        var raw = parts.compactMap { $0["text"] as? String }.joined().trimmingCharacters(in: .whitespacesAndNewlines)
+        if raw.hasPrefix("```") {
+            if let nl = raw.firstIndex(of: "\n") {
+                raw = String(raw[raw.index(after: nl)...])
+            }
+            if let endFence = raw.range(of: "```", options: .backwards) {
+                raw = String(raw[..<endFence.lowerBound])
+            }
+            raw = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        if let s = raw.firstIndex(of: "["), let e = raw.lastIndex(of: "]"), s < e {
+            raw = String(raw[s...e])
+        }
+        guard let arrData = raw.data(using: .utf8),
+              let arr = (try? JSONSerialization.jsonObject(with: arrData)) as? [Any] else {
+            return nil
+        }
+        return arr.map { item in
+            if let str = item as? String { return str.trimmingCharacters(in: .whitespacesAndNewlines) }
+            return ""
+        }
+    }
+
+    private static func fetchTranslatedWithGemini(_ lines: [String], targetLang: String, apiKey: String) async -> [String]? {
+        let langOpt = LanguageOption.byCode(targetLang)
+        let langDesc = langOpt.code.caseInsensitiveCompare(targetLang) == .orderedSame
+            ? "\(langOpt.label) (\(langOpt.nativeName), BCP-47 code: \(langOpt.code))"
+            : targetLang
+
+        var output = Array(repeating: "", count: lines.count)
+        let batchSize = 40
+        var anyBatchOk = false
+        var preferredModel: String? = nil
+
+        var start = 0
+        while start < lines.count {
+            let end = min(start + batchSize, lines.count)
+            let batch = Array(lines[start..<end])
+            let nonBlankIndices = batch.indices.filter { !batch[$0].trimmingCharacters(in: .whitespaces).isEmpty }
+            if nonBlankIndices.isEmpty {
+                start = end
+                continue
+            }
+            let subset = nonBlankIndices.map { batch[$0] }
+            guard let subsetData = try? JSONSerialization.data(withJSONObject: subset),
+                  let subsetJson = String(data: subsetData, encoding: .utf8) else {
+                start = end
+                continue
+            }
+
+            let prompt = "Translate each song lyric line in the JSON array below into natural, poetic \(langDesc). " +
+                "Return ONLY a JSON array of strings with EXACTLY \(nonBlankIndices.count) elements, preserving line order 1-to-1. " +
+                "If a line is already naturally written in \(langDesc), return an empty string \"\" for that line. " +
+                "Do not include explanations, romanization, numbering, or markdown.\n\(subsetJson)"
+
+            let payload: [String: Any] = [
+                "contents": [["parts": [["text": prompt]]]],
+                "generationConfig": [
+                    "temperature": 0.2,
+                    "responseMimeType": "application/json",
+                ],
+            ]
+            guard let bodyData = try? JSONSerialization.data(withJSONObject: payload) else {
+                start = end
+                continue
+            }
+
+            let models: [String]
+            if let pref = preferredModel {
+                models = [pref] + ApiKeyVerifier.geminiModels.filter { $0 != pref }
+            } else {
+                models = ApiKeyVerifier.geminiModels
+            }
+
+            var batchTranslated: [String]? = nil
+            for model in models {
+                guard let url = URL(string: "https://generativelanguage.googleapis.com/v1beta/models/\(model):generateContent") else {
+                    continue
+                }
+                var req = URLRequest(url: url, timeoutInterval: 25)
+                req.httpMethod = "POST"
+                req.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+                req.setValue(apiKey, forHTTPHeaderField: "x-goog-api-key")
+                req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                req.httpBody = bodyData
+
+                guard let (data, resp) = try? await URLSession.shared.data(for: req),
+                      let http = resp as? HTTPURLResponse else {
+                    continue
+                }
+                if http.statusCode == 401 || http.statusCode == 403 || http.statusCode == 429 {
+                    return anyBatchOk ? output : nil
+                }
+                guard (200..<300).contains(http.statusCode),
+                      let parsed = parseGeminiJsonArray(data),
+                      parsed.count == nonBlankIndices.count else {
+                    continue
+                }
+                preferredModel = model
+                batchTranslated = parsed
+                break
+            }
+
+            if let translated = batchTranslated {
+                anyBatchOk = true
+                for (subIdx, localIdx) in nonBlankIndices.enumerated() {
+                    let orig = batch[localIdx].trimmingCharacters(in: .whitespaces)
+                    let cand = translated[subIdx].trimmingCharacters(in: .whitespaces)
+                    output[start + localIdx] = (cand.isEmpty || cand.caseInsensitiveCompare(orig) == .orderedSame) ? "" : cand
+                }
+            }
+            start = end
+        }
+        return anyBatchOk ? output : nil
+    }
+
+    private static func fetchTranslatedLines(_ lines: [String], targetLang: String, geminiApiKey: String = "") async -> [String] {
+        let key = geminiApiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !key.isEmpty {
+            if let aiLines = await fetchTranslatedWithGemini(lines, targetLang: targetLang, apiKey: key),
+               aiLines.count == lines.count {
+                let missing = lines.indices.filter {
+                    !lines[$0].trimmingCharacters(in: .whitespaces).isEmpty && aiLines[$0].isEmpty
+                }
+                if missing.isEmpty { return aiLines }
+                var merged = aiLines
+                let fallbackSubset = await fetchTranslatedLinesFree(missing.map { lines[$0] }, targetLang: targetLang)
+                for (subIdx, origIdx) in missing.enumerated() where subIdx < fallbackSubset.count {
+                    if !fallbackSubset[subIdx].isEmpty { merged[origIdx] = fallbackSubset[subIdx] }
+                }
+                return merged
+            }
+        }
+        return await fetchTranslatedLinesFree(lines, targetLang: targetLang)
+    }
+
+    private static func fetchTranslatedLinesFree(_ lines: [String], targetLang: String) async -> [String] {
         var out: [String] = []
         for chunk in chunkLines(lines, maxChars: 750) {
             if let batch = await translateChunk(chunk, targetLang: targetLang), batch.count == chunk.count {
@@ -479,24 +623,51 @@ enum LyricsService {
         return out
     }
 
-    static func enrichTransforms(result: LyricsResult, romanize: Bool, translate: Bool, targetLang: String) async -> LyricsResult {
+    private static func resolveTranslatedLines(
+        copy: LyricsResult,
+        texts: [String],
+        keepEmbeddedTr: Bool,
+        targetLang: String,
+        geminiApiKey: String
+    ) async -> [String] {
+        if keepEmbeddedTr {
+            let missing = copy.lines.indices.filter {
+                (copy.lines[$0].translatedText ?? "").isEmpty &&
+                !copy.lines[$0].text.trimmingCharacters(in: .whitespaces).isEmpty
+            }
+            if missing.isEmpty { return copy.lines.map { $0.translatedText ?? "" } }
+            let filled = await fetchTranslatedLines(missing.map { copy.lines[$0].text }, targetLang: targetLang, geminiApiKey: geminiApiKey)
+            var merged = copy.lines.map { $0.translatedText ?? "" }
+            for (subIdx, origIdx) in missing.enumerated() where subIdx < filled.count {
+                if !filled[subIdx].isEmpty { merged[origIdx] = filled[subIdx] }
+            }
+            return merged
+        }
+        return await fetchTranslatedLines(texts, targetLang: targetLang, geminiApiKey: geminiApiKey)
+    }
+
+    static func enrichTransforms(result: LyricsResult, romanize: Bool, translate: Bool, targetLang: String, geminiApiKey: String = "") async -> LyricsResult {
         var copy = result
         guard romanize || translate else { return copy }
         let texts = copy.lines.map { $0.text }
         guard !texts.isEmpty else { return copy }
 
+        // Only translate lines that don't already have an embedded translation (when targeting English)
+        let targetBase = targetLang.components(separatedBy: "-").first?.lowercased() ?? "en"
+        let keepEmbeddedTr = targetBase == "en" && copy.lines.contains { !($0.translatedText ?? "").isEmpty }
+
         let romLines: [String]
         let trLines: [String]
         if romanize && translate {
             async let r = fetchRomanizedLines(texts)
-            async let t = fetchTranslatedLines(texts, targetLang: targetLang)
+            async let t = resolveTranslatedLines(copy: copy, texts: texts, keepEmbeddedTr: keepEmbeddedTr, targetLang: targetLang, geminiApiKey: geminiApiKey)
             (romLines, trLines) = await (r, t)
         } else if romanize {
             romLines = await fetchRomanizedLines(texts)
             trLines = []
         } else {
             romLines = []
-            trLines = await fetchTranslatedLines(texts, targetLang: targetLang)
+            trLines = await resolveTranslatedLines(copy: copy, texts: texts, keepEmbeddedTr: keepEmbeddedTr, targetLang: targetLang, geminiApiKey: geminiApiKey)
         }
 
         if romanize {

@@ -6,7 +6,7 @@ import okhttp3.RequestBody
 import java.util.concurrent.TimeUnit
 
 object NetworkClient {
-    const val USER_AGENT = "LyricSync/1.0.3 (https://github.com/Jaswanth0811/LyricSync; android)"
+    const val USER_AGENT = "LyricSync/1.0.4 (https://github.com/Jaswanth0811/LyricSync; android)"
 
     val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(6, TimeUnit.SECONDS)
@@ -20,6 +20,12 @@ object NetworkClient {
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(12, TimeUnit.SECONDS)
         .writeTimeout(12, TimeUnit.SECONDS)
+        .build()
+
+    val geminiHttp: OkHttpClient = http.newBuilder()
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(25, TimeUnit.SECONDS)
+        .writeTimeout(15, TimeUnit.SECONDS)
         .build()
 
     fun getString(

@@ -75,11 +75,16 @@ final class AppViewModel: ObservableObject {
         let prevRom = settings.showRomanization
         let prevTrans = settings.showTranslation
         let prevLang = settings.translationLanguageCode
+        let prevGemini = settings.geminiApiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         let prevRegion = settings.chartCountryCode
         settings = updated
         StorageService.shared.saveSettings(updated)
 
-        if prevRom != updated.showRomanization || prevTrans != updated.showTranslation || prevLang != updated.translationLanguageCode {
+        let nextGemini = updated.geminiApiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        if prevRom != updated.showRomanization ||
+            prevTrans != updated.showTranslation ||
+            prevLang != updated.translationLanguageCode ||
+            (updated.showTranslation && prevGemini != nextGemini) {
             Task { await refreshTransforms() }
         }
         if prevRegion != updated.chartCountryCode {
@@ -250,7 +255,8 @@ final class AppViewModel: ObservableObject {
             result: raw,
             romanize: settings.showRomanization,
             translate: settings.showTranslation,
-            targetLang: settings.translationLanguageCode
+            targetLang: settings.translationLanguageCode,
+            geminiApiKey: settings.geminiApiKey
         )
     }
 

@@ -2,14 +2,19 @@ package com.shazam.clone.lyrics
 
 import android.icu.text.Transliterator
 import android.os.Build
+import com.shazam.clone.data.ApiKeyVerifier
 import com.shazam.clone.data.NetworkClient
 import com.shazam.clone.data.Storage
+import com.shazam.clone.model.LanguageOption
 import com.shazam.clone.model.LyricLine
 import com.shazam.clone.model.LyricWord
 import com.shazam.clone.model.LyricsResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
+import org.json.JSONObject
 import java.net.URLEncoder
 
 class LyricsTransformService(private val storage: Storage) {
@@ -106,42 +111,49 @@ class LyricsTransformService(private val storage: Storage) {
         trackKey: String,
         result: LyricsResult,
         targetLangCode: String,
+        geminiApiKey: String = "",
     ): List<String>? = withContext(Dispatchers.IO) {
         val lang = targetLangCode.trim().ifBlank { "en" }
         val targetBase = lang.substringBefore("-").lowercase()
+        val apiKey = geminiApiKey.trim()
+        val modeTag = if (apiKey.isNotEmpty()) "ai" else "free"
+        val cacheKey = "$trackKey::${result.source.id}::tr4::$modeTag::$lang"
 
         // Priority #1: Official embedded TTML <translations> when target language is English
-        if (targetBase == "en") {
-            val embedded = result.lines.map { it.translated.orEmpty() }
-            if (embedded.any { it.isNotBlank() }) {
-                val nonLatinMissing = result.lines.indices.filter { idx ->
-                    embedded[idx].isBlank() && hasNonLatinScript(result.lines[idx].text)
-                }
-                if (nonLatinMissing.isEmpty()) {
-                    return@withContext embedded
-                }
-                val cacheKey = "$trackKey::${result.source.id}::tr3::$lang"
-                storage.loadTransformCache(cacheKey)?.let { cached ->
-                    if (cached.size == result.lines.size && cached.any { it.isNotBlank() }) {
-                        return@withContext cached
-                    }
-                }
-                val merged = embedded.toMutableList()
-                val subsetTexts = nonLatinMissing.map { result.lines[it].text }
-                val fetched = fetchTranslatedInChunks(subsetTexts, lang)
-                if (fetched != null && fetched.size == subsetTexts.size) {
-                    nonLatinMissing.forEachIndexed { subIdx, lineIdx ->
-                        if (fetched[subIdx].isNotBlank()) merged[lineIdx] = fetched[subIdx]
-                    }
-                }
-                if (merged.any { it.isNotBlank() }) {
-                    storage.saveTransformCache(cacheKey, merged)
-                }
-                return@withContext merged
+        val embedded = if (targetBase == "en") {
+            result.lines.map { it.translated.orEmpty() }
+        } else {
+            emptyList()
+        }
+        val hasEmbedded = embedded.any { it.isNotBlank() }
+
+        if (hasEmbedded) {
+            val missingIndices = result.lines.indices.filter { idx ->
+                embedded[idx].isBlank() && result.lines[idx].text.isNotBlank() &&
+                    (hasNonLatinScript(result.lines[idx].text) || apiKey.isNotEmpty())
             }
+            if (missingIndices.isEmpty()) {
+                return@withContext embedded
+            }
+            storage.loadTransformCache(cacheKey)?.let { cached ->
+                if (cached.size == result.lines.size && cached.any { it.isNotBlank() }) {
+                    return@withContext cached
+                }
+            }
+            val merged = embedded.toMutableList()
+            val subsetTexts = missingIndices.map { result.lines[it].text }
+            val fetched = translateMissingLines(subsetTexts, lang, apiKey)
+            if (fetched != null && fetched.size == subsetTexts.size) {
+                missingIndices.forEachIndexed { subIdx, lineIdx ->
+                    if (fetched[subIdx].isNotBlank()) merged[lineIdx] = fetched[subIdx]
+                }
+            }
+            if (merged.any { it.isNotBlank() }) {
+                storage.saveTransformCache(cacheKey, merged)
+            }
+            return@withContext merged
         }
 
-        val cacheKey = "$trackKey::${result.source.id}::tr3::$lang"
         storage.loadTransformCache(cacheKey)?.let { cached ->
             if (cached.size == result.lines.size && cached.any { it.isNotBlank() }) {
                 return@withContext cached
@@ -149,12 +161,171 @@ class LyricsTransformService(private val storage: Storage) {
         }
 
         val rawLines = result.lines.map { it.text }
-        val translated = fetchTranslatedInChunks(rawLines, lang) ?: return@withContext null
+        val translated = translateMissingLines(rawLines, lang, apiKey) ?: return@withContext null
         if (translated.size == rawLines.size && translated.any { it.isNotBlank() }) {
             storage.saveTransformCache(cacheKey, translated)
             return@withContext translated
         }
         null
+    }
+
+    private fun translateMissingLines(
+        lines: List<String>,
+        targetLang: String,
+        geminiApiKey: String,
+    ): List<String>? {
+        if (lines.isEmpty()) return emptyList()
+        if (geminiApiKey.isNotBlank()) {
+            val aiResult = fetchTranslatedWithGemini(lines, targetLang, geminiApiKey)
+            if (aiResult != null && aiResult.size == lines.size) {
+                // If any non-blank lines were still left empty by Gemini, fill them with Google Translate
+                val stillMissing = lines.indices.filter { idx ->
+                    lines[idx].isNotBlank() && aiResult[idx].isBlank()
+                }
+                if (stillMissing.isEmpty()) {
+                    return aiResult
+                }
+                val merged = aiResult.toMutableList()
+                val fallback = fetchTranslatedInChunks(stillMissing.map { lines[it] }, targetLang)
+                if (fallback != null && fallback.size == stillMissing.size) {
+                    stillMissing.forEachIndexed { subIdx, origIdx ->
+                        if (fallback[subIdx].isNotBlank()) merged[origIdx] = fallback[subIdx]
+                    }
+                }
+                return if (merged.any { it.isNotBlank() }) merged else null
+            }
+        }
+        return fetchTranslatedInChunks(lines, targetLang)
+    }
+
+    private fun fetchTranslatedWithGemini(
+        lines: List<String>,
+        targetLangCode: String,
+        apiKey: String,
+    ): List<String>? {
+        val langOpt = LanguageOption.byCode(targetLangCode)
+        val langDesc = if (langOpt.code.equals(targetLangCode, ignoreCase = true)) {
+            "${langOpt.label} (${langOpt.nativeName}, BCP-47 code: ${langOpt.code})"
+        } else {
+            targetLangCode
+        }
+        val output = MutableList(lines.size) { "" }
+        val batchSize = 40
+        var anyBatchOk = false
+        val mediaType = "application/json; charset=utf-8".toMediaType()
+        var preferredModel: String? = null
+
+        var start = 0
+        while (start < lines.size) {
+            val end = minOf(start + batchSize, lines.size)
+            val batch = lines.subList(start, end)
+            val nonBlankIndices = batch.indices.filter { batch[it].isNotBlank() }
+            if (nonBlankIndices.isEmpty()) {
+                start = end
+                continue
+            }
+            val inputJson = JSONArray()
+            nonBlankIndices.forEach { inputJson.put(batch[it]) }
+
+            val prompt = buildString {
+                append("Translate each song lyric line in the JSON array below into natural, poetic $langDesc. ")
+                append("Return ONLY a JSON array of strings with EXACTLY ${nonBlankIndices.size} elements, preserving line order 1-to-1. ")
+                append("If a line is already naturally written in $langDesc, return an empty string \"\" for that line. ")
+                append("Do not include explanations, romanization, numbering, or markdown.\n")
+                append(inputJson.toString())
+            }
+
+            val payload = JSONObject()
+                .put(
+                    "contents",
+                    JSONArray().put(
+                        JSONObject().put(
+                            "parts",
+                            JSONArray().put(JSONObject().put("text", prompt)),
+                        )
+                    ),
+                )
+                .put(
+                    "generationConfig",
+                    JSONObject()
+                        .put("temperature", 0.2)
+                        .put("responseMimeType", "application/json"),
+                )
+                .toString()
+
+            val models = if (preferredModel != null) {
+                listOf(preferredModel) + ApiKeyVerifier.GEMINI_MODELS.filter { it != preferredModel }
+            } else {
+                ApiKeyVerifier.GEMINI_MODELS
+            }
+
+            var batchTranslated: List<String>? = null
+            for (model in models) {
+                val resp = NetworkClient.postBody(
+                    url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent",
+                    body = payload.toRequestBody(mediaType),
+                    headers = mapOf(
+                        "x-goog-api-key" to apiKey,
+                        "Content-Type" to "application/json",
+                    ),
+                    client = NetworkClient.geminiHttp,
+                )
+                if (!resp.success || resp.body.isBlank()) {
+                    if (resp.code == 401 || resp.code == 403 || resp.code == 429) {
+                        // Key invalid or quota exhausted — stop trying Gemini and fall back to free translation
+                        return if (anyBatchOk) output else null
+                    }
+                    continue
+                }
+                val parsed = parseGeminiJsonArray(resp.body)
+                if (parsed != null && parsed.size == nonBlankIndices.size) {
+                    preferredModel = model
+                    batchTranslated = parsed
+                    break
+                }
+            }
+
+            if (batchTranslated != null) {
+                anyBatchOk = true
+                nonBlankIndices.forEachIndexed { subIdx, localIdx ->
+                    val orig = batch[localIdx].trim()
+                    val cand = batchTranslated[subIdx].trim()
+                    output[start + localIdx] = if (cand.isBlank() || cand.equals(orig, ignoreCase = true)) "" else cand
+                }
+            }
+            start = end
+        }
+        return if (anyBatchOk) output else null
+    }
+
+    private fun parseGeminiJsonArray(responseBody: String): List<String>? {
+        return try {
+            val root = JSONObject(responseBody)
+            val candidates = root.optJSONArray("candidates") ?: return null
+            if (candidates.length() == 0) return null
+            val parts = candidates.optJSONObject(0)
+                ?.optJSONObject("content")
+                ?.optJSONArray("parts") ?: return null
+            val sb = StringBuilder()
+            for (i in 0 until parts.length()) {
+                val txt = parts.optJSONObject(i)?.optString("text").orEmpty()
+                sb.append(txt)
+            }
+            var raw = sb.toString().trim()
+            if (raw.startsWith("```")) {
+                raw = raw.removePrefix("```json").removePrefix("```JSON").removePrefix("```")
+                raw = raw.substringBeforeLast("```").trim()
+            }
+            val startIdx = raw.indexOf('[')
+            val endIdx = raw.lastIndexOf(']')
+            if (startIdx >= 0 && endIdx > startIdx) {
+                raw = raw.substring(startIdx, endIdx + 1)
+            }
+            val arr = JSONArray(raw)
+            List(arr.length()) { idx -> arr.optString(idx, "").trim() }
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun postTranslateForm(url: String, text: String): com.shazam.clone.data.HttpResult {

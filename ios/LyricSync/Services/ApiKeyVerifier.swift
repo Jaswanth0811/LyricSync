@@ -1,7 +1,12 @@
 import Foundation
 
 enum ApiKeyVerifier {
-    static let userAgent = "LyricSync-iOS/1.0.3 (https://github.com/Jaswanth0811/LyricSync; iOS)"
+    static let userAgent = "LyricSync-iOS/1.0.4 (https://github.com/Jaswanth0811/LyricSync; iOS)"
+    static let geminiModels = [
+        "gemini-3.5-flash-lite",
+        "gemini-3.8-flash",
+        "gemini-2.5-flash",
+    ]
 
     static func verify(kind: ApiKeyKind, rawKey: String) async -> ApiKeyVerifyState {
         let key = rawKey.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -11,6 +16,7 @@ enum ApiKeyVerifier {
                 : .invalid("Enter a \(kind.rawValue) key first.")
         }
         switch kind {
+        case .gemini: return await verifyGemini(key)
         case .betterLyrics: return await verifyBetterLyrics(key)
         case .audd: return await verifyAudD(key)
         case .discogs: return await verifyDiscogs(key)
@@ -151,5 +157,61 @@ enum ApiKeyVerifier {
         } catch {
             return .warning("Network error: \(error.localizedDescription)")
         }
+    }
+
+    private static func verifyGemini(_ key: String) async -> ApiKeyVerifyState {
+        let payload: [String: Any] = [
+            "contents": [["parts": [["text": "Reply with OK"]]]],
+            "generationConfig": ["maxOutputTokens": 8, "temperature": 0.0],
+        ]
+        guard let bodyData = try? JSONSerialization.data(withJSONObject: payload) else {
+            return .warning("Could not build request body.")
+        }
+        var lastError: ApiKeyVerifyState? = nil
+
+        for model in geminiModels {
+            guard let url = URL(string: "https://generativelanguage.googleapis.com/v1beta/models/\(model):generateContent") else {
+                continue
+            }
+            var req = URLRequest(url: url, timeoutInterval: 12)
+            req.httpMethod = "POST"
+            req.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+            req.setValue(key, forHTTPHeaderField: "x-goog-api-key")
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.httpBody = bodyData
+
+            do {
+                let (data, resp) = try await URLSession.shared.data(for: req)
+                let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+                if code == 200 {
+                    return .valid("Valid Gemini API key · \(model)")
+                }
+                let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+                let errObj = json?["error"] as? [String: Any]
+                let errMsg = errObj?["message"] as? String ?? ""
+                let errStatus = (errObj?["status"] as? String ?? "").uppercased()
+                let isInvalidKey = code == 401 || code == 403 ||
+                    errMsg.localizedCaseInsensitiveContains("API key") ||
+                    errMsg.localizedCaseInsensitiveContains("API_KEY_INVALID") ||
+                    errStatus == "UNAUTHENTICATED" ||
+                    errStatus == "PERMISSION_DENIED"
+                if isInvalidKey {
+                    let msg = errMsg.isEmpty ? "Invalid or unauthorized Gemini API key" : String(errMsg.prefix(140))
+                    return .invalid(msg)
+                }
+                if code == 429 {
+                    return .warning("Valid key, but rate limit/quota reached.")
+                }
+                if code == 404 {
+                    lastError = .warning("Model \(model) unavailable (\(String(errMsg.prefix(80))))")
+                    continue
+                }
+                let msg = errMsg.isEmpty ? "Unexpected response (HTTP \(code))" : String(errMsg.prefix(120))
+                lastError = .warning(msg)
+            } catch {
+                return .warning("Network error: \(error.localizedDescription)")
+            }
+        }
+        return lastError ?? .warning("Could not verify Gemini key.")
     }
 }

@@ -5,6 +5,7 @@ struct SettingsView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var verifyStates: [ApiKeyKind: ApiKeyVerifyState] = [:]
     @State private var notice: String? = nil
+    @State private var showLanguagePicker: Bool = false
 
     var body: some View {
         let mono = MonoPalette.current(for: colorScheme)
@@ -76,15 +77,38 @@ struct SettingsView: View {
                             Divider().background(mono.divider)
                             Toggle("Translate lyrics", isOn: binding(\.showTranslation))
                             Divider().background(mono.divider)
-                            HStack {
-                                Text("Preferred language").font(.system(size: 15)).foregroundStyle(mono.fg)
-                                Spacer()
-                                Picker("Language", selection: binding(\.translationLanguageCode)) {
-                                    ForEach(LanguageOption.all) { lang in
-                                        Text("\(lang.label) (\(lang.nativeName))").tag(lang.code)
+                            Button {
+                                showLanguagePicker = true
+                            } label: {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("Translation language").font(.system(size: 15, weight: .medium)).foregroundStyle(mono.fg)
+                                        Text("All global & Indian languages supported").font(.system(size: 11.5)).foregroundStyle(mono.fgMuted)
                                     }
+                                    Spacer()
+                                    let sel = LanguageOption.byCode(vm.settings.translationLanguageCode)
+                                    Text("\(sel.label) (\(sel.nativeName))")
+                                        .font(.system(size: 13, weight: .semibold))
+                                        .foregroundStyle(mono.fg)
+                                        .lineLimit(1)
+                                    Image(systemName: "chevron.right")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(mono.fgMuted)
                                 }
-                                .tint(mono.fg)
+                            }
+                            .buttonStyle(.plain)
+                            Divider().background(mono.divider)
+                            VStack(alignment: .leading, spacing: 4) {
+                                apiKeyRow(
+                                    kind: .gemini,
+                                    label: "Gemini API Key (AI Translation)",
+                                    placeholder: "Paste Gemini API key (AIza...)",
+                                    text: binding(\.geminiApiKey),
+                                    mono: mono
+                                )
+                                Text("Translates lyrics that don't have a translation into your selected language. Get a key at aistudio.google.com/apikey.")
+                                    .font(.system(size: 11.5))
+                                    .foregroundStyle(mono.fgMuted)
                             }
                             Divider().background(mono.divider)
                             apiKeyRow(
@@ -192,7 +216,7 @@ struct SettingsView: View {
                             Divider().background(mono.divider)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("LyricSync").font(.system(size: 16, weight: .bold)).foregroundStyle(mono.fg)
-                                Text("Version 1.0.3 (iOS)").font(.system(size: 13)).foregroundStyle(mono.fgSecondary)
+                                Text("Version 1.0.4 (iOS)").font(.system(size: 13)).foregroundStyle(mono.fgSecondary)
                             }
                         }
                         .padding(16)
@@ -205,6 +229,15 @@ struct SettingsView: View {
                     Spacer().frame(height: 96)
                 }
                 .padding(.horizontal, 18)
+            }
+        }
+        .sheet(isPresented: $showLanguagePicker) {
+            LanguagePickerSheet(selectedCode: vm.settings.translationLanguageCode) { code in
+                var next = vm.settings
+                next.translationLanguageCode = code
+                next.showTranslation = true
+                vm.updateSettings(next)
+                showLanguagePicker = false
             }
         }
     }
@@ -293,5 +326,103 @@ struct SettingsView: View {
                     .foregroundStyle(mono.isDark ? Color(red: 0.98, green: 0.75, blue: 0.14) : Color(red: 0.71, green: 0.33, blue: 0.04))
             }
         }
+    }
+}
+
+private struct LanguagePickerSheet: View {
+    let selectedCode: String
+    let onSelect: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var query: String = ""
+    @State private var filterTab: Int = 0 // 0 = All, 1 = Indian, 2 = World
+
+    private var filteredIndian: [LanguageOption] {
+        guard filterTab != 2 else { return [] }
+        return LanguageOption.indianLanguages.filter(matches)
+    }
+
+    private var filteredWorld: [LanguageOption] {
+        guard filterTab != 1 else { return [] }
+        return LanguageOption.worldLanguages.filter(matches)
+    }
+
+    private func matches(_ lang: LanguageOption) -> Bool {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if q.isEmpty { return true }
+        return lang.label.localizedCaseInsensitiveContains(q) ||
+            lang.nativeName.localizedCaseInsensitiveContains(q) ||
+            lang.code.localizedCaseInsensitiveContains(q)
+    }
+
+    var body: some View {
+        let mono = MonoPalette.current(for: colorScheme)
+        NavigationStack {
+            VStack(spacing: 10) {
+                Picker("Region", selection: $filterTab) {
+                    Text("All").tag(0)
+                    Text("Indian").tag(1)
+                    Text("World").tag(2)
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal, 16)
+                .padding(.top, 6)
+
+                List {
+                    if !filteredIndian.isEmpty {
+                        Section("Indian Languages (\(filteredIndian.count))") {
+                            ForEach(filteredIndian) { lang in
+                                row(lang, mono: mono)
+                            }
+                        }
+                    }
+                    if !filteredWorld.isEmpty {
+                        Section("World Languages (\(filteredWorld.count))") {
+                            ForEach(filteredWorld) { lang in
+                                row(lang, mono: mono)
+                            }
+                        }
+                    }
+                    if filteredIndian.isEmpty && filteredWorld.isEmpty {
+                        Text("No languages match \"\(query)\"")
+                            .foregroundStyle(mono.fgMuted)
+                    }
+                }
+                .listStyle(.insetGrouped)
+            }
+            .navigationTitle("Translation Language")
+            .navigationBarTitleDisplayMode(.inline)
+            .searchable(text: $query, prompt: "Search language or script…")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { dismiss() }
+                }
+            }
+        }
+    }
+
+    private func row(_ lang: LanguageOption, mono: MonoPalette) -> some View {
+        let isSelected = lang.code.caseInsensitiveCompare(selectedCode) == .orderedSame
+        return Button {
+            onSelect(lang.code)
+        } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(lang.label)
+                        .font(.system(size: 15, weight: isSelected ? .bold : .medium))
+                        .foregroundStyle(mono.fg)
+                    Text("\(lang.nativeName) · \(lang.code)")
+                        .font(.system(size: 12))
+                        .foregroundStyle(mono.fgSecondary)
+                }
+                Spacer()
+                if isSelected {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(mono.fg)
+                }
+            }
+        }
+        .buttonStyle(.plain)
     }
 }

@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.ErrorOutline
@@ -35,6 +36,7 @@ import androidx.compose.material.icons.rounded.GTranslate
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.CircularProgressIndicator
@@ -104,10 +106,12 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     var auddToken by remember(settings.auddApiToken) { mutableStateOf(settings.auddApiToken) }
     var blKey by remember(settings.betterLyricsApiKey) { mutableStateOf(settings.betterLyricsApiKey) }
+    var geminiKey by remember(settings.geminiApiKey) { mutableStateOf(settings.geminiApiKey) }
     var discogsToken by remember(settings.discogsToken) { mutableStateOf(settings.discogsToken) }
     var lastFmKey by remember(settings.lastFmApiKey) { mutableStateOf(settings.lastFmApiKey) }
     var musixmatchKey by remember(settings.musixmatchApiKey) { mutableStateOf(settings.musixmatchApiKey) }
     var blVerifyState by remember { mutableStateOf<ApiKeyVerifyState>(ApiKeyVerifyState.Idle) }
+    var geminiVerifyState by remember { mutableStateOf<ApiKeyVerifyState>(ApiKeyVerifyState.Idle) }
     var auddVerifyState by remember { mutableStateOf<ApiKeyVerifyState>(ApiKeyVerifyState.Idle) }
     var discogsVerifyState by remember { mutableStateOf<ApiKeyVerifyState>(ApiKeyVerifyState.Idle) }
     var lastFmVerifyState by remember { mutableStateOf<ApiKeyVerifyState>(ApiKeyVerifyState.Idle) }
@@ -416,9 +420,9 @@ fun SettingsScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text("Preferred translation language", color = mono.fg, fontSize = 15.5.sp, fontWeight = FontWeight.Medium)
-                                    Text("Used when Translate is enabled", color = mono.fgMuted, fontSize = 12.sp)
+                                Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                                    Text("Translation language", color = mono.fg, fontSize = 15.5.sp, fontWeight = FontWeight.Medium)
+                                    Text("All global & Indian languages supported", color = mono.fgMuted, fontSize = 12.sp)
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
@@ -429,6 +433,25 @@ fun SettingsScreen(
                                     )
                                     Icon(Icons.Rounded.ChevronRight, null, tint = mono.fgMuted, modifier = Modifier.size(18.dp))
                                 }
+                            }
+                            HorizontalDivider(color = mono.divider)
+                            Box(Modifier.padding(16.dp)) {
+                                ApiKeyFieldWithVerify(
+                                    label = "Gemini API Key (AI Translation)",
+                                    subtitle = "Translates lyrics that don't have a translation into your selected language. Get a key at aistudio.google.com/apikey.",
+                                    value = geminiKey,
+                                    onValueChange = {
+                                        geminiKey = it
+                                        geminiVerifyState = ApiKeyVerifyState.Idle
+                                        onUpdateSettings(settings.copy(geminiApiKey = it))
+                                    },
+                                    placeholder = "Paste Gemini API key (AIza...)",
+                                    verifyState = geminiVerifyState,
+                                    onVerify = {
+                                        verifyKey(ApiKeyKind.GEMINI, geminiKey, { geminiKey }) { geminiVerifyState = it }
+                                    },
+                                    fieldColors = fieldColors,
+                                )
                             }
                             HorizontalDivider(color = mono.divider)
                             Box(Modifier.padding(16.dp)) {
@@ -848,6 +871,33 @@ private fun LanguagePickerDialog(
     onSelect: (String) -> Unit,
 ) {
     val mono = LocalMonoPalette.current
+    var query by remember { mutableStateOf("") }
+    var filterTab by remember { mutableStateOf(0) } // 0 = All, 1 = Indian, 2 = World
+
+    val q = query.trim()
+    val matches: (LanguageOption) -> Boolean = { lang ->
+        q.isEmpty() ||
+            lang.label.contains(q, ignoreCase = true) ||
+            lang.nativeName.contains(q, ignoreCase = true) ||
+            lang.code.contains(q, ignoreCase = true)
+    }
+    val indianFiltered = remember(q, filterTab) {
+        if (filterTab == 2) emptyList() else LanguageOption.indianLanguages.filter(matches)
+    }
+    val worldFiltered = remember(q, filterTab) {
+        if (filterTab == 1) emptyList() else LanguageOption.worldLanguages.filter(matches)
+    }
+
+    val searchColors = OutlinedTextFieldDefaults.colors(
+        focusedContainerColor = mono.fieldFocusedBg,
+        unfocusedContainerColor = mono.fieldBg,
+        focusedBorderColor = mono.fieldFocusedBorder,
+        unfocusedBorderColor = mono.fieldBorder,
+        focusedTextColor = mono.fg,
+        unfocusedTextColor = mono.fg,
+        cursorColor = mono.fg,
+    )
+
     Dialog(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
@@ -857,36 +907,175 @@ private fun LanguagePickerDialog(
                 .liquidGlassGlint(topLeftAlpha = 0.28f, bottomRightAlpha = 0.12f)
                 .border(1.dp, mono.cardRimBrush, RoundedCornerShape(28.dp)),
         ) {
-            Text(
-                text = "Preferred Language",
-                color = mono.fg,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
-            )
-            HorizontalDivider(color = mono.divider)
-            LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
-                items(LanguageOption.all, key = { it.code }) { lang ->
-                    val selected = lang.code.equals(selectedCode, ignoreCase = true)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onSelect(lang.code) }
-                            .padding(horizontal = 20.dp, vertical = 13.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Column {
-                            Text(lang.label, color = mono.fg, fontSize = 15.5.sp, fontWeight = FontWeight.Medium)
-                            Text(lang.nativeName, color = mono.fgSecondary, fontSize = 12.5.sp)
-                        }
-                        if (selected) {
-                            Icon(Icons.Rounded.Check, null, tint = mono.fg, modifier = Modifier.size(20.dp))
-                        }
-                    }
-                    HorizontalDivider(color = mono.divider)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column {
+                    Text(
+                        text = "Translation Language",
+                        color = mono.fg,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = "${LanguageOption.indianLanguages.size} Indian · ${LanguageOption.worldLanguages.size} global",
+                        color = mono.fgMuted,
+                        fontSize = 11.5.sp,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(mono.fg.copy(alpha = 0.10f))
+                        .clickable { onDismiss() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Close", tint = mono.fg, modifier = Modifier.size(18.dp))
                 }
             }
+
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text("Search language or script…", color = mono.fgMuted, fontSize = 13.sp) },
+                leadingIcon = { Icon(Icons.Rounded.Search, null, tint = mono.fgMuted, modifier = Modifier.size(18.dp)) },
+                trailingIcon = if (query.isNotEmpty()) {
+                    {
+                        Icon(
+                            Icons.Rounded.Close,
+                            contentDescription = "Clear",
+                            tint = mono.fgMuted,
+                            modifier = Modifier
+                                .size(18.dp)
+                                .clickable { query = "" },
+                        )
+                    }
+                } else null,
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                colors = searchColors,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+            )
+
+            Spacer(Modifier.height(10.dp))
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                listOf("All", "Indian", "World").forEachIndexed { idx, title ->
+                    val selected = filterTab == idx
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(50))
+                            .background(if (selected) mono.activePillFillBrush else mono.cardFillBrush)
+                            .border(
+                                width = if (selected) 1.dp else 0.7.dp,
+                                color = if (selected) mono.fg else mono.divider,
+                                shape = RoundedCornerShape(50),
+                            )
+                            .clickable { filterTab = idx }
+                            .padding(vertical = 7.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = title,
+                            color = if (selected) mono.activePillFg else mono.fgSecondary,
+                            fontSize = 12.5.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+            HorizontalDivider(color = mono.divider)
+
+            LazyColumn(modifier = Modifier.heightIn(max = 400.dp)) {
+                if (indianFiltered.isNotEmpty()) {
+                    item(key = "hdr_indian") {
+                        Text(
+                            text = "INDIAN LANGUAGES (${indianFiltered.size})",
+                            color = mono.fgMuted,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.8.sp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(mono.fg.copy(alpha = 0.05f))
+                                .padding(horizontal = 20.dp, vertical = 8.dp),
+                        )
+                    }
+                    items(indianFiltered, key = { "in_${it.code}" }) { lang ->
+                        LanguageRowItem(lang = lang, selected = lang.code.equals(selectedCode, ignoreCase = true), onSelect = onSelect)
+                        HorizontalDivider(color = mono.divider)
+                    }
+                }
+                if (worldFiltered.isNotEmpty()) {
+                    item(key = "hdr_world") {
+                        Text(
+                            text = "WORLD LANGUAGES (${worldFiltered.size})",
+                            color = mono.fgMuted,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.8.sp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(mono.fg.copy(alpha = 0.05f))
+                                .padding(horizontal = 20.dp, vertical = 8.dp),
+                        )
+                    }
+                    items(worldFiltered, key = { "gl_${it.code}" }) { lang ->
+                        LanguageRowItem(lang = lang, selected = lang.code.equals(selectedCode, ignoreCase = true), onSelect = onSelect)
+                        HorizontalDivider(color = mono.divider)
+                    }
+                }
+                if (indianFiltered.isEmpty() && worldFiltered.isEmpty()) {
+                    item(key = "empty") {
+                        Text(
+                            text = "No languages match \"$query\"",
+                            color = mono.fgMuted,
+                            fontSize = 13.5.sp,
+                            modifier = Modifier.padding(24.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LanguageRowItem(
+    lang: LanguageOption,
+    selected: Boolean,
+    onSelect: (String) -> Unit,
+) {
+    val mono = LocalMonoPalette.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onSelect(lang.code) }
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(lang.label, color = mono.fg, fontSize = 15.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+            Text("${lang.nativeName} · ${lang.code}", color = mono.fgSecondary, fontSize = 12.sp)
+        }
+        if (selected) {
+            Icon(Icons.Rounded.Check, null, tint = mono.fg, modifier = Modifier.size(20.dp))
         }
     }
 }

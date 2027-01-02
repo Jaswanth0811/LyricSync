@@ -2,11 +2,14 @@ package com.shazam.clone.data
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.net.URLEncoder
 
 enum class ApiKeyKind(val label: String) {
+    GEMINI("Gemini"),
     BETTER_LYRICS("BetterLyrics"),
     AUDD("AudD"),
     DISCOGS("Discogs"),
@@ -24,6 +27,12 @@ sealed class ApiKeyVerifyState {
 
 object ApiKeyVerifier {
 
+    val GEMINI_MODELS = listOf(
+        "gemini-3.5-flash-lite",
+        "gemini-3.8-flash",
+        "gemini-2.5-flash",
+    )
+
     suspend fun verify(kind: ApiKeyKind, rawKey: String): ApiKeyVerifyState =
         withContext(Dispatchers.IO) {
             val key = rawKey.trim()
@@ -36,6 +45,7 @@ object ApiKeyVerifier {
             }
             try {
                 when (kind) {
+                    ApiKeyKind.GEMINI -> verifyGemini(key)
                     ApiKeyKind.BETTER_LYRICS -> verifyBetterLyrics(key)
                     ApiKeyKind.AUDD -> verifyAudD(key)
                     ApiKeyKind.DISCOGS -> verifyDiscogs(key)
@@ -180,6 +190,69 @@ object ApiKeyVerifier {
             404 -> ApiKeyVerifyState.Warning("API reachable, unexpected 404")
             else -> ApiKeyVerifyState.Warning("Unexpected status (${if (headerCode > 0) headerCode else resp.code})")
         }
+    }
+
+    private fun verifyGemini(key: String): ApiKeyVerifyState {
+        val payload = JSONObject()
+            .put(
+                "contents",
+                org.json.JSONArray().put(
+                    JSONObject().put(
+                        "parts",
+                        org.json.JSONArray().put(JSONObject().put("text", "Reply with OK")),
+                    )
+                ),
+            )
+            .put(
+                "generationConfig",
+                JSONObject()
+                    .put("maxOutputTokens", 8)
+                    .put("temperature", 0.0),
+            )
+            .toString()
+
+        val mediaType = "application/json; charset=utf-8".toMediaType()
+        var lastError: ApiKeyVerifyState? = null
+
+        for (model in GEMINI_MODELS) {
+            val reqBody = payload.toRequestBody(mediaType)
+            val resp = NetworkClient.postBody(
+                url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent",
+                body = reqBody,
+                headers = mapOf(
+                    "x-goog-api-key" to key,
+                    "Content-Type" to "application/json",
+                ),
+                client = NetworkClient.recognitionHttp,
+            )
+            if (resp.code == -1) {
+                return ApiKeyVerifyState.Warning("Network error: ${resp.error ?: "unreachable"}")
+            }
+            if (resp.code == 200) {
+                return ApiKeyVerifyState.Valid("Valid Gemini API key · $model")
+            }
+            val errObj = runCatching { JSONObject(resp.body).optJSONObject("error") }.getOrNull()
+            val errMsg = errObj?.optString("message").orEmpty()
+            val errStatus = errObj?.optString("status").orEmpty()
+            val invalidKey = resp.code == 401 || resp.code == 403 ||
+                errMsg.contains("API key", ignoreCase = true) ||
+                errMsg.contains("API_KEY_INVALID", ignoreCase = true) ||
+                errStatus.equals("UNAUTHENTICATED", ignoreCase = true) ||
+                errStatus.equals("PERMISSION_DENIED", ignoreCase = true)
+            if (invalidKey) {
+                return ApiKeyVerifyState.Invalid(errMsg.ifBlank { "Invalid or unauthorized Gemini API key" }.take(140))
+            }
+            if (resp.code == 429) {
+                return ApiKeyVerifyState.Warning("Valid key, but rate limit/quota reached.")
+            }
+            if (resp.code == 404) {
+                lastError = ApiKeyVerifyState.Warning("Model $model unavailable (${errMsg.take(80)})")
+                continue
+            }
+            lastError = ApiKeyVerifyState.Warning(errMsg.ifBlank { "Unexpected response (HTTP ${resp.code})" }.take(120))
+        }
+
+        return lastError ?: ApiKeyVerifyState.Warning("Could not verify Gemini key.")
     }
 
     private fun enc(value: String): String = URLEncoder.encode(value, "UTF-8")

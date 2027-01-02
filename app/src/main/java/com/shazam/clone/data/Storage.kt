@@ -33,6 +33,7 @@ class Storage(context: Context) {
             ),
             auddApiToken = prefs.getString(KEY_AUDD_TOKEN, "").orEmpty(),
             betterLyricsApiKey = prefs.getString(KEY_BL_KEY, "").orEmpty(),
+            geminiApiKey = prefs.getString(KEY_GEMINI_KEY, "").orEmpty(),
             discogsToken = prefs.getString(KEY_DISCOGS_TOKEN, "").orEmpty(),
             lastFmApiKey = prefs.getString(KEY_LASTFM_KEY, "").orEmpty(),
             musixmatchApiKey = prefs.getString(KEY_MUSIXMATCH_KEY, "").orEmpty(),
@@ -67,6 +68,7 @@ class Storage(context: Context) {
             .putString(KEY_ENGINE, settings.recognitionEngine.id)
             .putString(KEY_AUDD_TOKEN, settings.auddApiToken)
             .putString(KEY_BL_KEY, settings.betterLyricsApiKey)
+            .putString(KEY_GEMINI_KEY, settings.geminiApiKey)
             .putString(KEY_DISCOGS_TOKEN, settings.discogsToken)
             .putString(KEY_LASTFM_KEY, settings.lastFmApiKey)
             .putString(KEY_MUSIXMATCH_KEY, settings.musixmatchApiKey)
@@ -371,6 +373,7 @@ class Storage(context: Context) {
         private const val KEY_ENGINE = "recognition_engine"
         private const val KEY_AUDD_TOKEN = "audd_token"
         private const val KEY_BL_KEY = "betterlyrics_api_key"
+        private const val KEY_GEMINI_KEY = "gemini_api_key"
         private const val KEY_DISCOGS_TOKEN = "discogs_token"
         private const val KEY_LASTFM_KEY = "lastfm_api_key"
         private const val KEY_MUSIXMATCH_KEY = "musixmatch_api_key"

@@ -747,7 +747,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } else null
             val trJob = if (needTr) {
                 launch {
-                    val tr = transformService.translate(track.cacheKey, result, settings.translationLanguageCode)
+                    val tr = transformService.translate(
+                        trackKey = track.cacheKey,
+                        result = result,
+                        targetLangCode = settings.translationLanguageCode,
+                        geminiApiKey = settings.geminiApiKey,
+                    )
                     if (_uiState.value.activeTrack?.id == track.id && _uiState.value.lyricsState.winner?.source == result.source) {
                         _uiState.update { it.copy(translatedLines = tr ?: instantTr) }
                     }
@@ -818,12 +823,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val prevLang = _uiState.value.settings.translationLanguageCode
         val prevTr = _uiState.value.settings.showTranslation
         val prevRm = _uiState.value.settings.showRomanization
+        val prevGemini = _uiState.value.settings.geminiApiKey
         storage.saveSettings(settings)
         _uiState.update { it.copy(settings = settings) }
         if (settings.chartCountryCode != prevCountry) {
             loadCharts(settings.chartCountryCode)
         }
-        if (settings.translationLanguageCode != prevLang || settings.showTranslation != prevTr || settings.showRomanization != prevRm) {
+        if (settings.translationLanguageCode != prevLang ||
+            settings.showTranslation != prevTr ||
+            settings.showRomanization != prevRm ||
+            (settings.showTranslation && settings.geminiApiKey.trim() != prevGemini.trim())
+        ) {
             val track = _uiState.value.activeTrack
             val win = _uiState.value.lyricsState.winner
             if (track != null && win != null) refreshTransforms(track, win)
