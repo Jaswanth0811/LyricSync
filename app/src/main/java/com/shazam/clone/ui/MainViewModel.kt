@@ -29,6 +29,7 @@ import com.shazam.clone.model.TrackItem
 import com.shazam.clone.recognition.AudioRecognitionEngine
 import com.shazam.clone.recognition.PreviewAudioPlayer
 import com.shazam.clone.recognition.RecognitionOutcome
+import com.shazam.clone.recognition.YouTubeFullSongPlayer
 import com.shazam.clone.ui.components.UpdateDialogPhase
 import coil.imageLoader
 import coil.request.ImageRequest
@@ -54,6 +55,11 @@ enum class AppScreen {
     SETTINGS,
 }
 
+enum class TrackDetailMode {
+    SONG,
+    LYRICS,
+}
+
 data class MainUiState(
     val screen: AppScreen = AppScreen.HOME,
     val backStack: List<AppScreen> = emptyList(),
@@ -70,6 +76,7 @@ data class MainUiState(
     val micAmplitude: Float = 0f,
     val recognitionError: String? = null,
     val activeTrack: TrackItem? = null,
+    val detailMode: TrackDetailMode = TrackDetailMode.SONG,
     val lyricsState: LyricsSearchUpdate = LyricsSearchUpdate(),
     val songInfo: SongInfoData? = null,
     val artistProfileStack: List<ArtistInfo> = emptyList(),
@@ -97,6 +104,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val lyricsRepository = LyricsRepository(storage)
     private val transformService = LyricsTransformService(storage)
     val previewPlayer = PreviewAudioPlayer()
+    val youtubePlayer = YouTubeFullSongPlayer()
 
     private var listenJob: Job? = null
     private var resyncJob: Job? = null
@@ -153,6 +161,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val prev = stack.last()
         if (current.screen == AppScreen.TRACK_DETAIL && prev != AppScreen.TRACK_DETAIL && prev != AppScreen.ARTIST_PROFILE) {
             stopLiveClock()
+            youtubePlayer.pause()
         }
         _uiState.update {
             it.copy(
@@ -348,11 +357,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openTrack(track: TrackItem, fromRecognition: Boolean = false) {
         previewPlayer.stop()
+        youtubePlayer.stop()
         stopLiveClock()
 
+        val initialMode = if (fromRecognition) TrackDetailMode.LYRICS else TrackDetailMode.SONG
         _uiState.update {
             it.copy(
                 activeTrack = track,
+                detailMode = initialMode,
                 lyricsState = LyricsSearchUpdate(),
                 songInfo = SongInfoRepository.seedImmediate(track),
                 romanizedLines = null,
@@ -387,16 +399,41 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update { it.copy(activeTrack = merged) }
                 if (fromRecognition) {
                     updateHistoryItem(merged)
-                }
-                // Never auto-play the 30s preview on top of a live song captured via microphone!
-                if (!fromRecognition && _uiState.value.settings.autoPlayPreview && merged.previewUrl.isNotBlank()) {
-                    previewPlayer.play(merged.id, merged.previewUrl)
+                } else {
+                    // Song mode plays full song strictly from YouTube Music / YouTube API
+                    youtubePlayer.prepare(merged, autoPlay = _uiState.value.settings.autoPlayPreview)
                 }
                 fetchLyricsFor(merged)
                 fetchRelatedFor(merged)
                 fetchSongInfoFor(merged)
             }
         }
+    }
+
+    fun setDetailMode(mode: TrackDetailMode) {
+        if (_uiState.value.detailMode == mode) return
+        _uiState.update { it.copy(detailMode = mode) }
+        val track = _uiState.value.activeTrack
+        if (mode == TrackDetailMode.LYRICS) {
+            // Pause in-app playback so outsource audio sync has clean silence
+            youtubePlayer.pause()
+            previewPlayer.stop()
+        } else {
+            // Pause outsource live clock and prepare YouTube Music full song
+            stopLiveClock()
+            if (track != null) {
+                youtubePlayer.prepare(track, autoPlay = false)
+            }
+        }
+    }
+
+    fun toggleYouTubeSong(track: TrackItem) {
+        previewPlayer.stop()
+        stopLiveClock()
+        if (_uiState.value.detailMode != TrackDetailMode.SONG) {
+            _uiState.update { it.copy(detailMode = TrackDetailMode.SONG) }
+        }
+        youtubePlayer.toggle(track)
     }
 
     private fun fetchSongInfoFor(track: TrackItem, forceRefresh: Boolean = false) {
@@ -588,6 +625,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (resyncJob?.isActive == true) return
         val currentTrack = _uiState.value.activeTrack ?: return
         previewPlayer.stop()
+        youtubePlayer.pause()
         vibrate(25L)
         _uiState.update {
             it.copy(
@@ -1078,5 +1116,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         updateDownloadJob?.cancel()
         liveClockJob?.cancel()
         previewPlayer.stop()
+        youtubePlayer.release()
     }
 }

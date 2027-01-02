@@ -3,21 +3,59 @@ import UIKit
 
 struct TrackDetailView: View {
     @EnvironmentObject private var vm: AppViewModel
+    let track: TrackItem
+
+    var body: some View {
+        TrackDetailBody(track: track, ytPlayer: vm.youtubePlayer)
+    }
+}
+
+private struct TrackDetailBody: View {
+    @EnvironmentObject private var vm: AppViewModel
+    @ObservedObject var ytPlayer: YouTubeFullSongPlayer
     @Environment(\.colorScheme) private var colorScheme
     let track: TrackItem
 
-    @State private var selectedTab: Int = 0 // 0 = Lyrics, 1 = Info
+    @State private var selectedTab: Int = 0 // 0 = LYRICS, 1 = INFO, 2 = RELATED
     @State private var showSourcesSheet = false
     @State private var showArtistSheet = false
+    @State private var showOptionsMenu = false
+    @State private var toastMsg: String? = nil
+
+    @Namespace private var modeNS
+    @Namespace private var tabNS
 
     private var inAppleFullScreen: Bool {
         selectedTab == 0 && vm.isFullScreenLyrics
     }
 
+    private var isSongMode: Bool {
+        vm.detailMode == .song
+    }
+
+    private var isSaved: Bool {
+        vm.history.contains { $0.cacheKey == track.cacheKey }
+    }
+
+    private var ytState: YouTubePlaybackState {
+        ytPlayer.state.trackId == track.id ? ytPlayer.state : YouTubePlaybackState()
+    }
+
+    private var effectivePosMs: Int {
+        if isSongMode { return ytState.positionMs }
+        return vm.currentPositionMs
+    }
+
+    private var effectiveDurMs: Int {
+        if isSongMode {
+            return ytState.durationMs > 0 ? ytState.durationMs : track.durationMs
+        }
+        return track.durationMs
+    }
+
     var body: some View {
         let mono = MonoPalette.current(for: colorScheme)
         ZStack {
-            // Backdrop: full-color lush Apple Music blur in Full Screen, monochrome glass inline
             if inAppleFullScreen {
                 Color.black.ignoresSafeArea()
                 if let url = URL(string: track.artworkUrl), !track.artworkUrl.isEmpty {
@@ -44,130 +82,250 @@ struct TrackDetailView: View {
 
             VStack(spacing: 0) {
                 if !inAppleFullScreen {
-                    // Top bar
-                    HStack(spacing: 12) {
-                        GlassCircleButton(systemName: "chevron.down", size: 40) { vm.closeTrack() }
+                    // 1. Top Navigation Bar: Back | Song/Lyrics Sliding Pill | Bookmark + Share
+                    HStack(spacing: 8) {
+                        GlassCircleButton(systemName: "chevron.left", size: 42) {
+                            vm.closeTrack()
+                        }
+
                         Spacer()
-                        if let badge = vm.lyrics?.timingType.badgeLabel {
-                            Text(badge)
-                                .font(.system(size: 10, weight: .bold))
-                                .tracking(0.6)
-                                .foregroundStyle(mono.fg)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 5)
-                                .background(.ultraThinMaterial, in: Capsule())
-                                .overlay(Capsule().stroke(mono.cardBorder, lineWidth: 0.7))
+
+                        // Sliding Song / Lyrics mode pill
+                        HStack(spacing: 0) {
+                            ForEach([TrackDetailMode.song, TrackDetailMode.lyrics], id: \.self) { mode in
+                                let active = vm.detailMode == mode
+                                let title = mode == .song ? "Song" : "Lyrics"
+                                Button {
+                                    withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
+                                        vm.setDetailMode(mode)
+                                    }
+                                } label: {
+                                    Text(title)
+                                        .font(.system(size: 13, weight: .semibold))
+                                        .foregroundStyle(active ? mono.activePillFg : mono.fgSecondary)
+                                        .frame(width: 72, height: 36)
+                                        .background {
+                                            if active {
+                                                Capsule()
+                                                    .fill(mono.activePillBg)
+                                                    .matchedGeometryEffect(id: "mode_pill", in: modeNS)
+                                            }
+                                        }
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(3)
+                        .background(.ultraThinMaterial, in: Capsule())
+                        .overlay(Capsule().stroke(mono.cardBorder, lineWidth: 0.8))
+
+                        Spacer()
+
+                        HStack(spacing: 8) {
+                            GlassCircleButton(systemName: isSaved ? "bookmark.fill" : "bookmark", size: 42) {
+                                vm.toggleSaveActiveTrack()
+                                showToast(isSaved ? "Removed from library" : "Saved to library")
+                            }
+                            GlassCircleButton(systemName: "square.and.arrow.up", size: 42) {
+                                UIPasteboard.general.string = "\(track.title) — \(track.artist)"
+                                showToast("Copied song info")
+                            }
                         }
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
 
-                    // Hero card with big white Play/Pause button (syncs lyrics directly to preview!)
-                    GlassCard(cornerRadius: 24, blurLevel: vm.settings.glassBlurLevel) {
-                        HStack(spacing: 14) {
+                    // 2. Song Card with collapsible Play / Pause button
+                    GlassCard(cornerRadius: 26, blurLevel: vm.settings.glassBlurLevel) {
+                        HStack(spacing: 12) {
                             AsyncImage(url: URL(string: track.artworkUrl)) { img in
                                 img.resizable().aspectRatio(contentMode: .fill)
                             } placeholder: {
-                                RoundedRectangle(cornerRadius: 14).fill(mono.fg.opacity(0.1))
+                                RoundedRectangle(cornerRadius: 16).fill(mono.fg.opacity(0.1))
                             }
-                            .frame(width: 68, height: 68)
-                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .frame(width: 80, height: 80)
+                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(mono.fg.opacity(0.18), lineWidth: 0.8))
 
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(track.title)
-                                    .font(.system(size: 18, weight: .bold))
+                                    .font(.system(size: 19, weight: .bold))
                                     .foregroundStyle(mono.fg)
                                     .lineLimit(2)
                                 Text(track.artist)
                                     .font(.system(size: 13.5, weight: .medium))
                                     .foregroundStyle(mono.fgSecondary)
                                     .lineLimit(1)
+                                let meta = [track.album, String(track.releaseDate.prefix(4))].filter { !$0.isEmpty }.joined(separator: " · ")
+                                if !meta.isEmpty {
+                                    Text(meta)
+                                        .font(.system(size: 11.5))
+                                        .foregroundStyle(mono.fgMuted)
+                                        .lineLimit(1)
+                                }
                             }
-                            Spacer()
-                            if !(vm.activeTrack?.previewUrl ?? track.previewUrl).isEmpty {
+                            .frame(maxWidth: .infinity, alignment: .leading)
+
+                            if isSongMode {
                                 Button {
-                                    vm.togglePreview(vm.activeTrack ?? track)
+                                    vm.toggleYouTubeSong(track)
                                 } label: {
-                                    Image(systemName: vm.isPreviewPlaying ? "pause.fill" : "play.fill")
-                                        .font(.system(size: 20, weight: .bold))
-                                        .foregroundStyle(mono.activePillFg)
-                                        .frame(width: 48, height: 48)
-                                        .background(mono.activePillBg, in: Circle())
-                                        .shadow(color: Color.black.opacity(0.25), radius: 10, y: 4)
+                                    ZStack {
+                                        Circle()
+                                            .fill(ytState.isUnavailable ? mono.fg.opacity(0.14) : mono.activePillBg)
+                                            .frame(width: 54, height: 54)
+                                            .shadow(color: Color.black.opacity(ytState.isUnavailable ? 0 : 0.22), radius: 10, y: 4)
+                                        if ytState.isBuffering {
+                                            ProgressView().tint(mono.activePillFg).scaleEffect(0.85)
+                                        } else if ytState.isUnavailable {
+                                            Image(systemName: "speaker.slash.fill")
+                                                .font(.system(size: 20, weight: .semibold))
+                                                .foregroundStyle(mono.fgMuted)
+                                        } else {
+                                            Image(systemName: ytState.isPlaying ? "pause.fill" : "play.fill")
+                                                .font(.system(size: 22, weight: .bold))
+                                                .foregroundStyle(mono.activePillFg)
+                                        }
+                                    }
                                 }
                                 .buttonStyle(.plain)
+                                .transition(.scale(scale: 0.78).combined(with: .opacity))
                             }
                         }
-                        .padding(12)
+                        .padding(14)
                     }
                     .padding(.horizontal, 16)
-                    .padding(.top, 8)
+                    .padding(.top, 10)
+                    .animation(.spring(response: 0.30, dampingFraction: 0.82), value: isSongMode)
 
-                    // Seekable preview / song scrubber
-                    if !(vm.activeTrack?.previewUrl ?? track.previewUrl).isEmpty || vm.effectiveDurationMs > 0 {
-                        let dur = Double(max(1000, vm.effectiveDurationMs))
-                        let pos = min(dur, Double(vm.effectivePositionMs))
-                        HStack(spacing: 8) {
-                            Text(formatTime(Int(pos)))
-                                .font(.system(size: 11, weight: .bold).monospacedDigit())
-                                .foregroundStyle(mono.fg)
-                                .frame(width: 34, alignment: .leading)
-                            Slider(
-                                value: Binding(
-                                    get: { pos },
-                                    set: { newMs in vm.seekActive(toMs: Int(newMs)) }
-                                ),
-                                in: 0...dur
-                            )
-                            .tint(mono.fg)
-                            Text(formatTime(Int(dur)))
-                                .font(.system(size: 11, weight: .medium).monospacedDigit())
-                                .foregroundStyle(mono.fgSecondary)
-                                .frame(width: 34, alignment: .trailing)
+                    // 2b. Collapsible Progress Bar / Unavailable Notice (ONLY in Song mode)
+                    if isSongMode {
+                        if ytState.isUnavailable {
+                            Button {
+                                vm.toggleYouTubeSong(track)
+                            } label: {
+                                HStack(spacing: 8) {
+                                    Image(systemName: "exclamationmark.circle")
+                                        .font(.system(size: 15))
+                                        .foregroundStyle(mono.fgSecondary)
+                                    Text(ytState.errorMessage ?? "Song is not available on YouTube Music.")
+                                        .font(.system(size: 12.5, weight: .medium))
+                                        .foregroundStyle(mono.fgSecondary)
+                                        .lineLimit(2)
+                                    Spacer()
+                                    Text("Retry")
+                                        .font(.system(size: 12, weight: .bold))
+                                        .foregroundStyle(mono.fg)
+                                }
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 10)
+                                .background(mono.fg.opacity(0.08), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(mono.cardBorder, lineWidth: 0.8))
+                            }
+                            .buttonStyle(.plain)
+                            .padding(.horizontal, 16)
+                            .padding(.top, 8)
+                            .transition(.opacity.combined(with: .move(edge: .top)))
+                        } else {
+                            let dur = Double(max(1000, effectiveDurMs))
+                            let pos = min(dur, Double(effectivePosMs))
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack(spacing: 10) {
+                                    Text(formatTime(Int(pos)))
+                                        .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+                                        .foregroundStyle(mono.fg)
+                                        .frame(width: 34, alignment: .leading)
+                                    Slider(
+                                        value: Binding(
+                                            get: { pos },
+                                            set: { newMs in
+                                                if effectiveDurMs > 0 {
+                                                    vm.lyricsOffsetMs = 0
+                                                    vm.seekActive(toMs: Int(newMs))
+                                                }
+                                            }
+                                        ),
+                                        in: 0...dur
+                                    )
+                                    .tint(mono.fg)
+                                    Text(effectiveDurMs > 0 ? formatTime(effectiveDurMs) : "--:--")
+                                        .font(.system(size: 11.5, weight: .medium).monospacedDigit())
+                                        .foregroundStyle(mono.fgSecondary)
+                                        .frame(width: 34, alignment: .trailing)
+                                }
+                                if ytState.status == .resolving {
+                                    Text("Finding full song on YouTube Music…")
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(mono.fgMuted)
+                                        .padding(.leading, 4)
+                                }
+                            }
+                            .padding(.horizontal, 18)
+                            .padding(.top, 8)
+                            .transition(.opacity.combined(with: .move(edge: .top)))
                         }
-                        .padding(.horizontal, 18)
-                        .padding(.top, 4)
                     }
 
-                    // Segmented tabs: LYRICS / INFO
-                    HStack(spacing: 6) {
-                        ForEach([(0, "LYRICS"), (1, "INFO")], id: \.0) { idx, title in
+                    // 3. Secondary Sliding Segmented Control: LYRICS / INFO / RELATED
+                    HStack(spacing: 0) {
+                        ForEach([(0, "LYRICS"), (1, "INFO"), (2, "RELATED")], id: \.0) { idx, title in
+                            let selected = selectedTab == idx
                             Button {
-                                withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) {
+                                withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
                                     selectedTab = idx
                                 }
                             } label: {
                                 Text(title)
-                                    .font(.system(size: 12.5, weight: .bold))
-                                    .tracking(0.5)
-                                    .foregroundStyle(selectedTab == idx ? mono.activePillFg : mono.fgSecondary)
+                                    .font(.system(size: 11.5, weight: .bold))
+                                    .tracking(0.6)
+                                    .foregroundStyle(selected ? mono.activePillFg : mono.fgSecondary)
                                     .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 9)
+                                    .frame(height: 38)
                                     .background {
-                                        if selectedTab == idx {
-                                            Capsule().fill(mono.activePillBg)
+                                        if selected {
+                                            Capsule()
+                                                .fill(mono.activePillBg)
+                                                .matchedGeometryEffect(id: "tab_pill", in: tabNS)
                                         }
                                     }
                             }
                             .buttonStyle(.plain)
                         }
                     }
-                    .padding(4)
+                    .padding(3)
                     .background(.ultraThinMaterial, in: Capsule())
                     .overlay(Capsule().stroke(mono.cardBorder, lineWidth: 0.8))
                     .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
+                    .padding(.vertical, 10)
                 }
 
-                if selectedTab == 0 {
+                switch selectedTab {
+                case 0:
                     if inAppleFullScreen {
                         appleMusicFullScreenLyricsView()
                     } else {
                         inlineCenteredLyricsView(mono: mono)
                     }
-                } else {
+                case 1:
                     infoView(mono: mono)
+                default:
+                    relatedView(mono: mono)
                 }
+            }
+
+            if let toastMsg {
+                VStack {
+                    Spacer()
+                    Text(toastMsg)
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                        .background(Color.black.opacity(0.86), in: Capsule())
+                        .padding(.bottom, 28)
+                }
+                .transition(.opacity.combined(with: .move(edge: .bottom)))
+                .allowsHitTesting(false)
             }
         }
         .sheet(isPresented: $showSourcesSheet) {
@@ -191,138 +349,220 @@ struct TrackDetailView: View {
         }
     }
 
-    // Inline Lyrics: Center zoom-in effect, highlight ONLY the playing line, blur top & bottom ~50%
-    @ViewBuilder
-    private func inlineCenteredLyricsView(mono: MonoPalette) -> some View {
-        ZStack(alignment: .bottom) {
-            if vm.isLoadingLyrics && vm.lyrics == nil {
-                VStack(spacing: 12) {
-                    ProgressView().tint(mono.fg)
-                    Text(vm.tryingSource.map { "Searching \($0.displayName)…" } ?? "Finding synced lyrics…")
-                        .font(.system(size: 13.5))
-                        .foregroundStyle(mono.fgSecondary)
+    private func showToast(_ text: String) {
+        withAnimation { toastMsg = text }
+        Task {
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            await MainActor.run {
+                if toastMsg == text {
+                    withAnimation { toastMsg = nil }
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if let result = vm.lyrics, !result.lines.isEmpty {
-                let posMs = vm.effectivePositionMs + vm.lyricsOffsetMs
-                let activeIdx = activeLineIndex(for: result.lines, positionMs: posMs)
-
-                GeometryReader { geo in
-                    ScrollViewReader { proxy in
-                        ScrollView(showsIndicators: false) {
-                            LazyVStack(spacing: 22) {
-                                Spacer().frame(height: max(36, geo.size.height * 0.40))
-                                ForEach(Array(result.lines.enumerated()), id: \.element.id) { idx, line in
-                                    let isBgLine = isBgOrAdLib(line)
-                                    let isBgSinging = isBgLine && posMs >= line.startMs && posMs <= line.endMs
-                                    let isActive = idx == activeIdx || isBgSinging
-                                    let dist = abs(idx - activeIdx)
-                                    let showRom = vm.settings.showRomanization && !(line.romanizedText ?? "").isEmpty
-                                    let primaryText = showRom ? (line.romanizedText ?? line.text) : line.text
-                                    let lineOpacity: Double = isBgSinging ? 0.88 : (isBgLine ? (dist <= 1 ? 0.42 : (dist == 2 ? 0.24 : 0.14)) : (isActive ? 1.0 : (dist == 1 ? 0.42 : (dist == 2 ? 0.28 : 0.16))))
-                                    let lineBlur: CGFloat = (isActive || isBgSinging) ? 0 : (dist == 1 ? 2.4 : (dist == 2 ? 4.2 : 6.0))
-                                    let lineScale: CGFloat = isBgLine ? (isBgSinging ? 0.98 : 0.88) : (isActive ? 1.08 : (dist == 1 ? 0.90 : 0.83))
-
-                                    Button {
-                                        vm.seekActive(toMs: line.startMs)
-                                    } label: {
-                                        VStack(spacing: 4) {
-                                            Text(primaryText)
-                                                .font(.system(size: isBgLine ? 17 : 23, weight: .bold))
-                                                .italic(isBgLine)
-                                                .foregroundStyle(mono.fg)
-                                                .multilineTextAlignment(.center)
-                                            if showRom {
-                                                Text(line.text)
-                                                    .font(.system(size: 13.5, weight: .medium))
-                                                    .italic()
-                                                    .foregroundStyle(mono.fgSecondary)
-                                                    .multilineTextAlignment(.center)
-                                            }
-                                            if vm.settings.showTranslation, let trans = line.translatedText, !trans.isEmpty {
-                                                Text(trans)
-                                                    .font(.system(size: 13))
-                                                    .foregroundStyle(mono.fgSecondary)
-                                                    .multilineTextAlignment(.center)
-                                            }
-                                        }
-                                        .frame(maxWidth: .infinity)
-                                        .padding(.horizontal, 22)
-                                        .scaleEffect(lineScale, anchor: .center)
-                                        .blur(radius: lineBlur)
-                                        .opacity(lineOpacity)
-                                        .animation(.spring(response: 0.34, dampingFraction: 0.80), value: activeIdx)
-                                    }
-                                    .buttonStyle(.plain)
-                                    .id(line.id)
-                                }
-                                Spacer().frame(height: max(120, geo.size.height * 0.46))
-                            }
-                        }
-                        .onChange(of: activeIdx) { _, newIdx in
-                            if newIdx >= 0 && newIdx < result.lines.count {
-                                withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) {
-                                    proxy.scrollTo(result.lines[newIdx].id, anchor: .center)
-                                }
-                            }
-                        }
-                    }
-                }
-            } else {
-                emptyLyricsView(mono: mono)
-            }
-
-            // Floating Fullscreen + Re-sync + controls
-            VStack(spacing: 10) {
-                HStack {
-                    Spacer()
-                    VStack(spacing: 8) {
-                        GlassCircleButton(systemName: "arrow.up.left.and.arrow.down.right", size: 42) {
-                            withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
-                                vm.isFullScreenLyrics = true
-                            }
-                        }
-                        Button { vm.startResync() } label: {
-                            HStack(spacing: 6) {
-                                if vm.isResyncing {
-                                    ProgressView().tint(mono.activePillFg).scaleEffect(0.75)
-                                } else {
-                                    Image(systemName: "waveform").font(.system(size: 12.5, weight: .bold))
-                                }
-                                Text(vm.isResyncing ? "Listening…" : "Re-sync").font(.system(size: 12.5, weight: .bold))
-                            }
-                            .foregroundStyle(mono.activePillFg)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 9)
-                            .background(mono.activePillBg, in: Capsule())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    .padding(.trailing, 18)
-                }
-
-                HStack(spacing: 6) {
-                    togglePill(title: "Romanize", isOn: vm.settings.showRomanization, mono: mono) {
-                        var next = vm.settings; next.showRomanization.toggle(); vm.updateSettings(next)
-                    }
-                    togglePill(title: "Translate", isOn: vm.settings.showTranslation, mono: mono) {
-                        var next = vm.settings; next.showTranslation.toggle(); vm.updateSettings(next)
-                    }
-                    togglePill(title: "Sources", isOn: false, mono: mono) { showSourcesSheet = true }
-                }
-                .padding(7)
-                .background(.ultraThinMaterial, in: Capsule())
-                .overlay(Capsule().stroke(mono.cardBorder, lineWidth: 0.8))
-                .padding(.horizontal, 18)
-                .padding(.bottom, 12)
             }
         }
     }
 
-    // Exact Apple Music–style Full Screen Live Lyrics (Lyrics ONLY + floating exit button)
+    // Inline Lyrics matching prototype: left source badge, right 3-line menu dropdown, floating Expand + conditional Re-sync/Pause
+    @ViewBuilder
+    private func inlineCenteredLyricsView(mono: MonoPalette) -> some View {
+        ZStack(alignment: .bottom) {
+            VStack(spacing: 0) {
+                // Controls row
+                HStack {
+                    if let result = vm.lyrics {
+                        Button { showSourcesSheet = true } label: {
+                            HStack(spacing: 5) {
+                                Image(systemName: result.timingType == .syllable ? "sparkles" : "text.quote")
+                                    .font(.system(size: 12, weight: .semibold))
+                                Text("\(result.timingType.badgeLabel) · \(result.source.displayName)")
+                                    .font(.system(size: 11.5, weight: .semibold))
+                            }
+                            .foregroundStyle(mono.fg)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 7)
+                            .background(.ultraThinMaterial, in: Capsule())
+                            .overlay(Capsule().stroke(mono.cardBorder, lineWidth: 0.8))
+                        }
+                        .buttonStyle(.plain)
+                    } else if vm.isLoadingLyrics {
+                        HStack(spacing: 6) {
+                            ProgressView().tint(mono.fg).scaleEffect(0.75)
+                            Text(vm.tryingSource.map { "Searching \($0.displayName)…" } ?? "Finding lyrics…")
+                                .font(.system(size: 12))
+                                .foregroundStyle(mono.fgSecondary)
+                        }
+                    } else {
+                        Text("No lyrics found")
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(mono.fgSecondary)
+                    }
+
+                    Spacer()
+
+                    // 3-line hamburger menu dropdown button
+                    Menu {
+                        Button {
+                            var next = vm.settings; next.showRomanization.toggle(); vm.updateSettings(next)
+                        } label: {
+                            Label("Romanize", systemImage: vm.settings.showRomanization ? "checkmark.circle.fill" : "character.bubble")
+                        }
+                        Button {
+                            var next = vm.settings; next.showTranslation.toggle(); vm.updateSettings(next)
+                        } label: {
+                            let code = LanguageOption.byCode(vm.settings.translationLanguageCode).code.uppercased()
+                            Label("Translation (\(code))", systemImage: vm.settings.showTranslation ? "checkmark.circle.fill" : "globe")
+                        }
+                        Divider()
+                        Button {
+                            showSourcesSheet = true
+                        } label: {
+                            Label("Sources", systemImage: "slider.horizontal.3")
+                        }
+                        if !isSongMode {
+                            Divider()
+                            Button { vm.lyricsOffsetMs -= 500 } label: { Label("Delay −0.5s", systemImage: "minus.circle") }
+                            Button { vm.lyricsOffsetMs += 500 } label: { Label("Advance +0.5s", systemImage: "plus.circle") }
+                        }
+                    } label: {
+                        Image(systemName: "line.3.horizontal")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(mono.fg)
+                            .frame(width: 44, height: 30)
+                            .background(.ultraThinMaterial, in: Capsule())
+                            .overlay(Capsule().stroke(mono.cardBorder, lineWidth: 0.8))
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 6)
+
+                if vm.isLoadingLyrics && vm.lyrics == nil {
+                    Spacer()
+                    ProgressView().tint(mono.fg)
+                    Spacer()
+                } else if let result = vm.lyrics, !result.lines.isEmpty {
+                    let posMs = effectivePosMs + vm.lyricsOffsetMs
+                    let activeIdx = activeLineIndex(for: result.lines, positionMs: posMs)
+
+                    GeometryReader { geo in
+                        ScrollViewReader { proxy in
+                            ScrollView(showsIndicators: false) {
+                                LazyVStack(spacing: 22) {
+                                    Spacer().frame(height: max(36, geo.size.height * 0.38))
+                                    ForEach(Array(result.lines.enumerated()), id: \.element.id) { idx, line in
+                                        let isBgLine = isBgOrAdLib(line)
+                                        let isBgSinging = isBgLine && posMs >= line.startMs && posMs <= line.endMs
+                                        let isActive = idx == activeIdx || isBgSinging
+                                        let dist = abs(idx - activeIdx)
+                                        let showRom = vm.settings.showRomanization && !(line.romanizedText ?? "").isEmpty
+                                        let primaryText = showRom ? (line.romanizedText ?? line.text) : line.text
+                                        let lineOpacity: Double = isBgSinging ? 0.88 : (isBgLine ? (dist <= 1 ? 0.42 : (dist == 2 ? 0.24 : 0.14)) : (isActive ? 1.0 : (dist == 1 ? 0.42 : (dist == 2 ? 0.28 : 0.16))))
+                                        let lineBlur: CGFloat = (isActive || isBgSinging) ? 0 : (dist == 1 ? 2.6 : (dist == 2 ? 4.4 : 6.2))
+                                        let lineScale: CGFloat = isBgLine ? (isBgSinging ? 0.98 : 0.88) : (isActive ? 1.08 : (dist == 1 ? 0.90 : 0.83))
+
+                                        Button {
+                                            if isSongMode && effectiveDurMs > 0 {
+                                                vm.seekActive(toMs: line.startMs)
+                                            } else if !isSongMode {
+                                                vm.seekActive(toMs: line.startMs)
+                                            }
+                                        } label: {
+                                            VStack(spacing: 4) {
+                                                Text(primaryText)
+                                                    .font(.system(size: isBgLine ? 17 : 22, weight: .bold))
+                                                    .italic(isBgLine)
+                                                    .foregroundStyle(mono.fg)
+                                                    .multilineTextAlignment(.center)
+                                                if showRom {
+                                                    Text(line.text)
+                                                        .font(.system(size: 13, weight: .medium))
+                                                        .italic()
+                                                        .foregroundStyle(mono.fgSecondary)
+                                                        .multilineTextAlignment(.center)
+                                                }
+                                                if vm.settings.showTranslation, let trans = line.translatedText, !trans.isEmpty {
+                                                    Text(trans)
+                                                        .font(.system(size: 12.5))
+                                                        .foregroundStyle(mono.fgSecondary)
+                                                        .multilineTextAlignment(.center)
+                                                }
+                                            }
+                                            .frame(maxWidth: .infinity)
+                                            .padding(.horizontal, 22)
+                                            .scaleEffect(lineScale, anchor: .center)
+                                            .blur(radius: lineBlur)
+                                            .opacity(lineOpacity)
+                                            .animation(.spring(response: 0.34, dampingFraction: 0.80), value: activeIdx)
+                                        }
+                                        .buttonStyle(.plain)
+                                        .id(line.id)
+                                    }
+                                    Spacer().frame(height: max(120, geo.size.height * 0.44))
+                                }
+                            }
+                            .onChange(of: activeIdx) { _, newIdx in
+                                if newIdx >= 0 && newIdx < result.lines.count {
+                                    withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) {
+                                        proxy.scrollTo(result.lines[newIdx].id, anchor: .center)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    emptyLyricsView(mono: mono)
+                }
+            }
+
+            // Floating bottom-right Expand + conditional Re-sync / Pause pill
+            HStack {
+                Spacer()
+                VStack(alignment: .trailing, spacing: 10) {
+                    GlassCircleButton(systemName: "arrow.up.left.and.arrow.down.right", size: 40) {
+                        withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
+                            vm.isFullScreenLyrics = true
+                        }
+                    }
+
+                    if !isSongMode {
+                        let isSyncedAndPlaying = !vm.isResyncing && vm.isLiveSynced && vm.isClockRunning
+                        Button {
+                            if vm.isResyncing { return }
+                            if isSyncedAndPlaying {
+                                vm.pauseLiveClock()
+                            } else {
+                                vm.startResync()
+                            }
+                        } label: {
+                            HStack(spacing: 6) {
+                                if vm.isResyncing {
+                                    ProgressView().tint(mono.activePillFg).scaleEffect(0.75)
+                                } else {
+                                    Image(systemName: isSyncedAndPlaying ? "pause.fill" : "arrow.triangle.2.circlepath")
+                                        .font(.system(size: 12.5, weight: .bold))
+                                }
+                                Text(vm.isResyncing ? "Syncing..." : (isSyncedAndPlaying ? "Pause" : "Re-sync"))
+                                    .font(.system(size: 12.5, weight: .bold))
+                            }
+                            .foregroundStyle(mono.activePillFg)
+                            .padding(.horizontal, 15)
+                            .padding(.vertical, 9)
+                            .background(mono.activePillBg, in: Capsule())
+                            .shadow(color: Color.black.opacity(0.22), radius: 10, y: 4)
+                        }
+                        .buttonStyle(.plain)
+                        .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                    }
+                }
+                .padding(.trailing, 16)
+                .padding(.bottom, 18)
+                .animation(.spring(response: 0.28, dampingFraction: 0.82), value: isSongMode)
+            }
+        }
+    }
+
+    // Apple Music–style Full Screen Live Lyrics (Lyrics ONLY + floating exit button)
     @ViewBuilder
     private func appleMusicFullScreenLyricsView() -> some View {
-        let posMs = vm.effectivePositionMs + vm.lyricsOffsetMs
+        let posMs = effectivePosMs + vm.lyricsOffsetMs
 
         ZStack(alignment: .bottomTrailing) {
             if let result = vm.lyrics, !result.lines.isEmpty {
@@ -390,7 +630,6 @@ struct TrackDetailView: View {
                 Color.clear
             }
 
-            // Floating exit full-screen button ONLY
             Button {
                 withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
                     vm.isFullScreenLyrics = false
@@ -423,27 +662,64 @@ struct TrackDetailView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
+    @ViewBuilder
+    private func relatedView(mono: MonoPalette) -> some View {
+        if vm.relatedTracks.isEmpty {
+            VStack(spacing: 10) {
+                Text("No related tracks found.")
+                    .font(.system(size: 14.5))
+                    .foregroundStyle(mono.fgSecondary)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            ScrollView(showsIndicators: false) {
+                LazyVStack(spacing: 10) {
+                    ForEach(vm.relatedTracks) { rel in
+                        Button {
+                            vm.openTrack(rel, saveToHistory: false)
+                        } label: {
+                            GlassCard(cornerRadius: 20, blurLevel: vm.settings.glassBlurLevel) {
+                                HStack(spacing: 12) {
+                                    AsyncImage(url: URL(string: rel.artworkUrl)) { img in
+                                        img.resizable().aspectRatio(contentMode: .fill)
+                                    } placeholder: {
+                                        RoundedRectangle(cornerRadius: 12).fill(mono.fg.opacity(0.1))
+                                    }
+                                    .frame(width: 50, height: 50)
+                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(rel.title)
+                                            .font(.system(size: 14.5, weight: .bold))
+                                            .foregroundStyle(mono.fg)
+                                            .lineLimit(1)
+                                        Text(rel.artist)
+                                            .font(.system(size: 12.5))
+                                            .foregroundStyle(mono.fgSecondary)
+                                            .lineLimit(1)
+                                    }
+                                    Spacer()
+                                    if rel.durationMs > 0 {
+                                        Text(formatTime(rel.durationMs))
+                                            .font(.system(size: 11.5).monospacedDigit())
+                                            .foregroundStyle(mono.fgMuted)
+                                    }
+                                }
+                                .padding(12)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+            }
+        }
+    }
+
     private func formatTime(_ ms: Int) -> String {
         let s = max(0, ms / 1000)
         return String(format: "%d:%02d", s / 60, s % 60)
-    }
-
-    private func togglePill(title: String, isOn: Bool, mono: MonoPalette, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.system(size: 12.5, weight: isOn ? .bold : .semibold))
-                .foregroundStyle(isOn ? mono.activePillFg : mono.fg)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 9)
-                .background {
-                    if isOn {
-                        Capsule().fill(mono.activePillBg)
-                    } else {
-                        Capsule().fill(mono.fg.opacity(0.08))
-                    }
-                }
-        }
-        .buttonStyle(.plain)
     }
 
     private func isBgOrAdLib(_ line: LyricLine) -> Bool {
@@ -516,7 +792,7 @@ struct TrackDetailView: View {
                     .padding(16)
                 }
             }
-            .padding(18)
+            .padding(16)
         }
     }
 

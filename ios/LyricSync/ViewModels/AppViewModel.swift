@@ -1,6 +1,11 @@
 import Foundation
 import SwiftUI
 
+enum TrackDetailMode: Equatable {
+    case song
+    case lyrics
+}
+
 @MainActor
 final class AppViewModel: ObservableObject {
     @Published var selectedTab: AppTab = .home
@@ -20,6 +25,8 @@ final class AppViewModel: ObservableObject {
 
     // Active track sheet
     @Published var activeTrack: TrackItem? = nil
+    @Published var detailMode: TrackDetailMode = .song
+    @Published var relatedTracks: [TrackItem] = []
     @Published var lyrics: LyricsResult? = nil
     @Published var rawLyrics: LyricsResult? = nil
     @Published var allLyricsVersions: [LyricsSourceId: LyricsResult] = [:]
@@ -28,10 +35,14 @@ final class AppViewModel: ObservableObject {
     @Published var songInfo: SongInfoData? = nil
     @Published var currentPositionMs: Int = 0
     @Published var isClockRunning: Bool = false
+    @Published var isLiveSynced: Bool = false
     @Published var lyricsOffsetMs: Int = 0
     @Published var isFullScreenLyrics: Bool = false
 
-    // Preview playback synced to lyrics
+    // Full song YouTube Music playback
+    let youtubePlayer = YouTubeFullSongPlayer()
+
+    // Preview playback (kept for Search/Library/Charts)
     @Published var isPreviewSyncActive: Bool = false
     @Published var isPreviewPlaying: Bool = false
     @Published var previewPositionMs: Int = 0
@@ -61,14 +72,22 @@ final class AppViewModel: ObservableObject {
     }
 
     var effectivePositionMs: Int {
-        isPreviewSyncActive ? previewPositionMs : currentPositionMs
+        if detailMode == .song {
+            return youtubePlayer.state.trackId == activeTrack?.id ? youtubePlayer.state.positionMs : 0
+        }
+        return currentPositionMs
     }
 
     var effectiveDurationMs: Int {
-        if isPreviewSyncActive { return max(1000, previewDurationMs) }
+        if detailMode == .song {
+            if youtubePlayer.state.trackId == activeTrack?.id && youtubePlayer.state.durationMs > 0 {
+                return youtubePlayer.state.durationMs
+            }
+            return activeTrack?.durationMs ?? 0
+        }
         if let d = activeTrack?.durationMs, d > 0 { return d }
         if let end = lyrics?.lines.last?.endMs, end > 0 { return end }
-        return 30_000
+        return 0
     }
 
     func updateSettings(_ updated: AppSettings) {
@@ -109,9 +128,50 @@ final class AppViewModel: ObservableObject {
     func startResync() {
         guard activeTrack != nil, !isResyncing else { return }
         stopPreview()
+        youtubePlayer.pause()
         isPreviewSyncActive = false
         lyricsOffsetMs = 0
+        detailMode = .lyrics
         startListening(isResync: true)
+    }
+
+    func setDetailMode(_ mode: TrackDetailMode) {
+        guard detailMode != mode else { return }
+        detailMode = mode
+        if mode == .lyrics {
+            youtubePlayer.pause()
+            stopPreview()
+        } else {
+            clockTask?.cancel()
+            isClockRunning = false
+            if let t = activeTrack {
+                youtubePlayer.prepare(track: t, autoPlay: false)
+            }
+        }
+    }
+
+    func toggleYouTubeSong(_ track: TrackItem) {
+        stopPreview()
+        clockTask?.cancel()
+        isClockRunning = false
+        if detailMode != .song { detailMode = .song }
+        youtubePlayer.toggle(track: track)
+    }
+
+    func toggleSaveActiveTrack() {
+        guard let track = activeTrack else { return }
+        if history.contains(where: { $0.cacheKey == track.cacheKey }) {
+            history.removeAll { $0.cacheKey == track.cacheKey }
+        } else {
+            history.insert(track, at: 0)
+        }
+        StorageService.shared.saveHistory(history)
+    }
+
+    func pauseLiveClock() {
+        clockTask?.cancel()
+        clockTask = nil
+        isClockRunning = false
     }
 
     private func startListening(isResync: Bool) {
@@ -140,7 +200,9 @@ final class AppViewModel: ObservableObject {
                     if isResync, var existing = activeTrack, existing.title.caseInsensitiveCompare(matched.title) == .orderedSame {
                         existing.recognizedOffsetSec = matched.recognizedOffsetSec
                         existing.recognizedAnchorDate = matched.recognizedAnchorDate
+                        existing.isLiveCapture = true
                         activeTrack = existing
+                        isLiveSynced = true
                         anchorClock(to: existing)
                     } else {
                         openTrack(matched, saveToHistory: true)
@@ -169,8 +231,12 @@ final class AppViewModel: ObservableObject {
 
     func openTrack(_ track: TrackItem, saveToHistory: Bool = false) {
         stopPreview()
+        youtubePlayer.stop()
         isPreviewSyncActive = false
         activeTrack = track
+        detailMode = track.isLiveCapture ? .lyrics : .song
+        isLiveSynced = track.isLiveCapture
+        relatedTracks = []
         lyrics = nil
         rawLyrics = nil
         allLyricsVersions = [:]
@@ -184,7 +250,13 @@ final class AppViewModel: ObservableObject {
             StorageService.shared.saveHistory(history)
         }
 
-        anchorClock(to: track)
+        if track.isLiveCapture {
+            anchorClock(to: track)
+        } else {
+            clockTask?.cancel()
+            isClockRunning = false
+            currentPositionMs = 0
+        }
         fetchLyrics(for: track, forcedSource: nil)
         Task {
             let enriched = await SongInfoService.enrichFromItunes(track)
@@ -194,10 +266,16 @@ final class AppViewModel: ObservableObject {
                 if merged.artworkUrl.isEmpty { merged.artworkUrl = enriched.artworkUrl }
                 if merged.durationMs == 0 { merged.durationMs = enriched.durationMs }
                 activeTrack = merged
+                if !merged.isLiveCapture {
+                    youtubePlayer.prepare(track: merged, autoPlay: settings.autoPlayPreview)
+                }
             }
             let info = await SongInfoService.fetchSongInfo(track: track)
             if activeTrack?.id == track.id {
                 songInfo = info
+                if let top = info.primaryArtist?.topTracks, !top.isEmpty {
+                    relatedTracks = top.filter { $0.cacheKey != track.cacheKey }
+                }
             }
         }
     }
@@ -206,6 +284,7 @@ final class AppViewModel: ObservableObject {
         clockTask?.cancel()
         lyricsTask?.cancel()
         stopPreview()
+        youtubePlayer.pause()
         isPreviewSyncActive = false
         isClockRunning = false
         activeTrack = nil
@@ -318,9 +397,8 @@ final class AppViewModel: ObservableObject {
 
     func seekActive(toMs ms: Int) {
         let clamped = max(0, ms)
-        if isPreviewSyncActive {
-            previewPositionMs = clamped
-            recognizer.seekPreview(toMs: clamped)
+        if detailMode == .song {
+            youtubePlayer.seek(toMs: clamped)
         } else {
             currentPositionMs = clamped
             trackBaseOffsetMs = clamped

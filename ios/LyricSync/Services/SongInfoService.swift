@@ -1,7 +1,7 @@
 import Foundation
 
 enum SongInfoService {
-    private static let mbUserAgent = "LyricSync-iOS/1.0.4 (https://github.com/Jaswanth0811/LyricSync; iOS)"
+    private static let mbUserAgent = "LyricSync-iOS/1.0.5 (https://github.com/Jaswanth0811/LyricSync; iOS)"
 
     private static func enc(_ s: String) -> String {
         s.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? s

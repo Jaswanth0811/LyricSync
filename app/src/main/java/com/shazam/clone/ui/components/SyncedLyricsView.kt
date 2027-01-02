@@ -44,6 +44,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CloseFullscreen
 import androidx.compose.material.icons.rounded.GTranslate
 import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -86,6 +87,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
+import androidx.compose.ui.unit.IntOffset
 import coil.compose.AsyncImage
 import com.shazam.clone.lyrics.LyricsSearchUpdate
 import com.shazam.clone.lyrics.LyricsTransformService
@@ -103,14 +107,11 @@ private data class InstrumentalGap(
 private const val INSTRUMENTAL_GAP_MS = 4000L
 
 /**
- * Synced lyrics view inspired by the user's screen recording reference:
- * - Pure crisp white left-to-right syllable sweep
- * - Unified typography with distance-based alpha fade and soft depth blur (Android 12+)
- * - 3 left-aligned instrumental countdown dots (`•••`) that ONLY appear during active >= 4s breaks
- *   and disappear smoothly once vocals resume
- * - Row 1: Timing · Source pill (left) • Sources version-picker pill (right)
- * - Row 2: Play/Pause time • Romanize • Translate · LANG • − 0.0s +
- * - Floating emerald Re-sync pill at bottom-right
+ * Synced lyrics view inspired by the user's prototype & screen recording:
+ * - Left timing/source badge (`SYLLABLE · BiniLyrics`) + right 3-line menu dropdown (`Romanize`, `Translation`, `Sources`, offset)
+ * - Unified typography with distance-based alpha fade, center zoom, and soft depth blur (Android 12+)
+ * - 3 left-aligned instrumental countdown dots (`•••`) only during active >= 4s breaks
+ * - Expand fullscreen button always visible; floating `Re-sync` / `Pause` pill visible in Lyrics (outsource sync) mode
  */
 @Composable
 fun SyncedLyricsView(
@@ -144,12 +145,15 @@ fun SyncedLyricsView(
     trackArtworkUrl: String = "",
     totalDurationMs: Long = 0L,
     onSeekSlider: (Long) -> Unit = {},
+    isSongMode: Boolean = false,
+    onPauseLiveSync: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val uriHandler = LocalUriHandler.current
     val hostView = LocalView.current
     val listState = rememberLazyListState()
     var showVersionPicker by remember { mutableStateOf(false) }
+    var showOptionsMenu by remember { mutableStateOf(false) }
 
     // Keep screen awake while viewing full-screen lyrics
     DisposableEffect(isFullScreen, hostView) {
@@ -266,35 +270,47 @@ fun SyncedLyricsView(
                 exit = fadeOut(tween(180)) + shrinkVertically(tween(180)),
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    // Row 1: Timing · source pill (left) | Sources version picker (right)
+                    // Prototype Row: Timing · source badge (left) | 3-line menu dropdown (right)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 5.dp),
+                            .padding(horizontal = 18.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         if (result != null) {
-                            GlassPillButton(onClick = { showVersionPicker = true }) {
-                                Icon(
-                                    imageVector = if (result.timingType.isWordLevel) Icons.Rounded.AutoAwesome else Icons.Rounded.Lyrics,
-                                    contentDescription = null,
-                                    tint = LocalMonoPalette.current.fg,
-                                    modifier = Modifier.size(14.dp),
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                val timingLabel = when (result.timingType) {
-                                    LyricTimingType.SYLLABLE -> "SYLLABLE"
-                                    LyricTimingType.WORD -> "WORD"
-                                    LyricTimingType.LINE -> "SYNCED"
-                                    LyricTimingType.PLAIN -> "PLAIN"
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                GlassPillButton(onClick = { showVersionPicker = true }) {
+                                    Icon(
+                                        imageVector = if (result.timingType.isWordLevel) Icons.Rounded.AutoAwesome else Icons.Rounded.Lyrics,
+                                        contentDescription = null,
+                                        tint = LocalMonoPalette.current.fg,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    val timingLabel = when (result.timingType) {
+                                        LyricTimingType.SYLLABLE -> "SYLLABLE"
+                                        LyricTimingType.WORD -> "WORD"
+                                        LyricTimingType.LINE -> "SYNCED"
+                                        LyricTimingType.PLAIN -> "PLAIN"
+                                    }
+                                    Text(
+                                        text = "$timingLabel · ${result.source.displayName}",
+                                        color = LocalMonoPalette.current.fg,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
                                 }
-                                Text(
-                                    text = "$timingLabel · ${result.source.displayName}",
-                                    color = LocalMonoPalette.current.fg,
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
+                                if (isTransforming) {
+                                    CircularProgressIndicator(
+                                        color = LocalMonoPalette.current.fg,
+                                        strokeWidth = 1.8.dp,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                }
                             }
                         } else if (!lyricsState.completed) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -306,101 +322,164 @@ fun SyncedLyricsView(
                             Text("No lyrics found", color = LocalMonoPalette.current.fg.copy(alpha = 0.78f), fontSize = 12.5.sp)
                         }
 
-                        // Opens per-song lyrics version picker (NOT the global Settings enable/disable modal)
-                        GlassPillButton(
-                            onClick = { showVersionPicker = true },
-                        ) {
-                            Icon(Icons.Rounded.Tune, "Sources", tint = LocalMonoPalette.current.fg, modifier = Modifier.size(14.dp))
-                            Spacer(Modifier.width(5.dp))
-                            val countSuffix = if (lyricsState.alternatives.size > 1) " (${lyricsState.alternatives.size})" else ""
-                            Text("Sources$countSuffix", color = LocalMonoPalette.current.fg, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-
-                    // Row 2: ⏸ time | Romanize | Translate · EN | − 0.0s +
-                    if (result != null) {
-                        val langLabel = LanguageOption.byCode(translationLangCode).label.take(2).uppercase()
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState())
-                                .padding(horizontal = 18.dp, vertical = 5.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            if (result.timingType.isSynced) {
-                                GlassPillButton(onClick = onToggleClock) {
-                                    Icon(
-                                        if (isClockRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                        contentDescription = "Play/Pause",
-                                        tint = LocalMonoPalette.current.fg,
-                                        modifier = Modifier.size(15.dp),
-                                    )
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(formatTime(posMs), color = LocalMonoPalette.current.fg, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                }
-                            }
-
-                            val rmContentColor by animateColorAsState(
-                                targetValue = if (showRomanization) LocalMonoPalette.current.activePillFg else LocalMonoPalette.current.fg,
-                                animationSpec = tween(180),
-                                label = "rm_pill_fg",
-                            )
-                            GlassPillButton(
-                                active = showRomanization,
-                                onClick = onToggleRomanization,
+                        // Right 3-line hamburger menu button + floating dropdown card
+                        Box {
+                            val mono = LocalMonoPalette.current
+                            Box(
+                                modifier = Modifier
+                                    .width(44.dp)
+                                    .height(30.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .liquidGlassBlur(tintColor = mono.glassTint, baseTintAlpha = mono.glassBaseAlpha)
+                                    .background(mono.cardFillBrush)
+                                    .liquidGlassGlint(topLeftAlpha = 0.34f, bottomRightAlpha = 0.12f)
+                                    .border(0.9.dp, mono.softRimBrush, RoundedCornerShape(50))
+                                    .clickable { showOptionsMenu = !showOptionsMenu },
+                                contentAlignment = Alignment.Center,
                             ) {
-                                Icon(Icons.Rounded.Translate, "Romanize", tint = rmContentColor, modifier = Modifier.size(14.dp))
-                                Spacer(Modifier.width(5.dp))
-                                Text("Romanize", color = rmContentColor, fontSize = 12.sp, fontWeight = if (showRomanization) FontWeight.Bold else FontWeight.SemiBold)
+                                Icon(
+                                    imageVector = Icons.Rounded.Menu,
+                                    contentDescription = "Lyrics display options",
+                                    tint = mono.fg,
+                                    modifier = Modifier.size(17.dp),
+                                )
                             }
 
-                            val trContentColor by animateColorAsState(
-                                targetValue = if (showTranslation) LocalMonoPalette.current.activePillFg else LocalMonoPalette.current.fg,
-                                animationSpec = tween(180),
-                                label = "tr_pill_fg",
-                            )
-                            GlassPillButton(
-                                active = showTranslation,
-                                onClick = onToggleTranslation,
-                            ) {
-                                Icon(Icons.Rounded.GTranslate, "Translate", tint = trContentColor, modifier = Modifier.size(14.dp))
-                                Spacer(Modifier.width(5.dp))
-                                Text("Translate · $langLabel", color = trContentColor, fontSize = 12.sp, fontWeight = if (showTranslation) FontWeight.Bold else FontWeight.SemiBold)
-                            }
-
-                            if (isTransforming) {
-                                CircularProgressIndicator(color = LocalMonoPalette.current.fg, strokeWidth = 1.8.dp, modifier = Modifier.size(14.dp))
-                            }
-
-                            if (result.timingType.isSynced) {
-                                Row(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(50))
-                                        .background(LocalMonoPalette.current.cardFillBrush)
-                                        .liquidGlassGlint(topLeftAlpha = 0.35f, bottomRightAlpha = 0.12f)
-                                        .border(0.9.dp, LocalMonoPalette.current.softRimBrush, RoundedCornerShape(50))
-                                        .padding(horizontal = 6.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
+                            if (showOptionsMenu) {
+                                val langLabel = LanguageOption.byCode(translationLangCode).code.uppercase()
+                                Popup(
+                                    alignment = Alignment.TopEnd,
+                                    offset = IntOffset(0, 96),
+                                    onDismissRequest = { showOptionsMenu = false },
+                                    properties = PopupProperties(focusable = true),
                                 ) {
-                                    Box(
-                                        modifier = Modifier.size(26.dp).clip(CircleShape).clickable { onOffsetChange(offsetMs - 500L) },
-                                        contentAlignment = Alignment.Center,
+                                    Column(
+                                        modifier = Modifier
+                                            .width(184.dp)
+                                            .shadow(16.dp, RoundedCornerShape(18.dp), ambientColor = Color(0x33000000))
+                                            .clip(RoundedCornerShape(18.dp))
+                                            .background(mono.dialogFillBrush)
+                                            .liquidGlassGlint(topLeftAlpha = 0.28f, bottomRightAlpha = 0.10f)
+                                            .border(0.9.dp, mono.cardRimBrush, RoundedCornerShape(18.dp))
+                                            .padding(vertical = 6.dp),
                                     ) {
-                                        Icon(Icons.Rounded.Remove, "Delay", tint = LocalMonoPalette.current.fg, modifier = Modifier.size(14.dp))
-                                    }
-                                    Text(
-                                        text = "${if (offsetMs > 0) "+" else ""}${"%.1f".format(offsetMs / 1000f)}s",
-                                        color = LocalMonoPalette.current.fg,
-                                        fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.padding(horizontal = 6.dp),
-                                    )
-                                    Box(
-                                        modifier = Modifier.size(26.dp).clip(CircleShape).clickable { onOffsetChange(offsetMs + 500L) },
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Icon(Icons.Rounded.Add, "Advance", tint = LocalMonoPalette.current.fg, modifier = Modifier.size(14.dp))
+                                        // Romanize toggle row
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable { onToggleRomanization() }
+                                                .padding(horizontal = 14.dp, vertical = 11.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            ) {
+                                                Icon(Icons.Rounded.Translate, null, tint = mono.fg, modifier = Modifier.size(17.dp))
+                                                Text("Romanize", color = mono.fg, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+                                            }
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(7.dp)
+                                                    .clip(CircleShape)
+                                                    .background(if (showRomanization) mono.fg else Color.Transparent),
+                                            )
+                                        }
+
+                                        HorizontalDivider(color = mono.divider, modifier = Modifier.padding(horizontal = 12.dp))
+
+                                        // Translation toggle row
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable { onToggleTranslation() }
+                                                .padding(horizontal = 14.dp, vertical = 11.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            ) {
+                                                Icon(Icons.Rounded.GTranslate, null, tint = mono.fg, modifier = Modifier.size(17.dp))
+                                                Text("Translation", color = mono.fg, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+                                            }
+                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                Text(langLabel, color = mono.fgMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(7.dp)
+                                                        .clip(CircleShape)
+                                                        .background(if (showTranslation) mono.fg else Color.Transparent),
+                                                )
+                                            }
+                                        }
+
+                                        HorizontalDivider(color = mono.divider, modifier = Modifier.padding(horizontal = 12.dp))
+
+                                        // Lyrics Sources version picker
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable {
+                                                    showOptionsMenu = false
+                                                    showVersionPicker = true
+                                                }
+                                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            ) {
+                                                Icon(Icons.Rounded.Tune, null, tint = mono.fg, modifier = Modifier.size(17.dp))
+                                                Text("Sources", color = mono.fg, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+                                            }
+                                            if (lyricsState.alternatives.size > 1) {
+                                                Text("${lyricsState.alternatives.size}", color = mono.fgMuted, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                                            }
+                                        }
+
+                                        // Sync offset controls (when synced)
+                                        if (result != null && result.timingType.isSynced && !isSongMode) {
+                                            HorizontalDivider(color = mono.divider, modifier = Modifier.padding(horizontal = 12.dp))
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(28.dp)
+                                                        .clip(CircleShape)
+                                                        .background(mono.fg.copy(alpha = 0.08f))
+                                                        .clickable { onOffsetChange(offsetMs - 500L) },
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    Icon(Icons.Rounded.Remove, "Delay", tint = mono.fg, modifier = Modifier.size(14.dp))
+                                                }
+                                                Text(
+                                                    text = "${if (offsetMs > 0) "+" else ""}${"%.1f".format(offsetMs / 1000f)}s",
+                                                    color = mono.fg,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                )
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(28.dp)
+                                                        .clip(CircleShape)
+                                                        .background(mono.fg.copy(alpha = 0.08f))
+                                                        .clickable { onOffsetChange(offsetMs + 500L) },
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    Icon(Icons.Rounded.Add, "Advance", tint = mono.fg, modifier = Modifier.size(14.dp))
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -760,33 +839,65 @@ fun SyncedLyricsView(
                     icon = Icons.Rounded.OpenInFull,
                     contentDescription = "Full screen lyrics",
                     onClick = onToggleFullScreen,
-                    size = 44.dp,
+                    size = 42.dp,
                     tint = LocalMonoPalette.current.fg,
                 )
 
-                Box(
-                    modifier = Modifier
-                        .shadow(14.dp, RoundedCornerShape(50), ambientColor = Color(0xFF000000), spotColor = Color(0xFF000000)),
+                AnimatedVisibility(
+                    visible = !isSongMode,
+                    enter = fadeIn(tween(220)) + expandVertically(tween(220)),
+                    exit = fadeOut(tween(180)) + shrinkVertically(tween(180)),
                 ) {
-                    GlassPillButton(
-                        active = true,
-                        rimOverride = Brush.linearGradient(listOf(Color(0x88FFFFFF), Color(0x33FFFFFF), Color(0x66FFFFFF))),
-                        onClick = { if (!isResyncing) onResyncLive() },
+                    val isSyncedAndPlaying = !isResyncing && isLiveSynced && isClockRunning
+                    Box(
+                        modifier = Modifier
+                            .shadow(14.dp, RoundedCornerShape(50), ambientColor = Color(0xFF000000), spotColor = Color(0xFF000000)),
                     ) {
-                        Box(modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (isResyncing) {
-                                    CircularProgressIndicator(color = LocalMonoPalette.current.activePillFg, strokeWidth = 1.8.dp, modifier = Modifier.size(14.dp))
+                        GlassPillButton(
+                            active = true,
+                            rimOverride = Brush.linearGradient(listOf(Color(0x88FFFFFF), Color(0x33FFFFFF), Color(0x66FFFFFF))),
+                            onClick = {
+                                if (isResyncing) return@GlassPillButton
+                                if (isSyncedAndPlaying) {
+                                    onPauseLiveSync()
                                 } else {
-                                    Icon(Icons.Rounded.Sync, "Re-sync", tint = LocalMonoPalette.current.activePillFg, modifier = Modifier.size(16.dp))
+                                    onResyncLive()
                                 }
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    text = if (isResyncing) "Syncing..." else "Re-sync",
-                                    color = LocalMonoPalette.current.activePillFg,
-                                    fontSize = 13.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                )
+                            },
+                        ) {
+                            Box(modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    when {
+                                        isResyncing -> CircularProgressIndicator(
+                                            color = LocalMonoPalette.current.activePillFg,
+                                            strokeWidth = 1.8.dp,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                        isSyncedAndPlaying -> Icon(
+                                            Icons.Rounded.Pause,
+                                            "Pause synced lyrics",
+                                            tint = LocalMonoPalette.current.activePillFg,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        else -> Icon(
+                                            Icons.Rounded.Sync,
+                                            "Re-sync lyrics",
+                                            tint = LocalMonoPalette.current.activePillFg,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = when {
+                                            isResyncing -> "Syncing..."
+                                            isSyncedAndPlaying -> "Pause"
+                                            else -> "Re-sync"
+                                        },
+                                        color = LocalMonoPalette.current.activePillFg,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
                             }
                         }
                     }

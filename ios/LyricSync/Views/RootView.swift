@@ -8,6 +8,10 @@ struct RootView: View {
     var body: some View {
         let mono = MonoPalette.current(for: colorScheme)
         ZStack(alignment: .bottom) {
+            YouTubeAudioHostView(player: vm.youtubePlayer)
+                .frame(width: 1, height: 1)
+                .opacity(0.01)
+                .allowsHitTesting(false)
             Group {
                 switch vm.selectedTab {
                 case .home: HomeView(onOpenSearch: { showSearch = true })

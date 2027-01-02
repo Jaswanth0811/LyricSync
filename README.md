@@ -93,10 +93,10 @@ Grab the latest builds from the [Releases](https://github.com/Jaswanth0811/Lyric
 
 | Platform | File | Version | Compatibility | Details |
 | --- | --- | --- | --- | --- |
-| **Android** | [`LyricSync.apk`](https://github.com/Jaswanth0811/LyricSync/releases/latest/download/LyricSync.apk) | `1.0.4` (`versionCode = 22`) | Android 7.0 (`API 24`) – 15 (`API 35`) | Package `com.lyric.sync` |
-| **iOS** | [`LyricSync-iOS.ipa`](https://github.com/Jaswanth0811/LyricSync/releases/latest/download/LyricSync-iOS.ipa) | `1.0.4` (build `7`) | iOS 17.0+ (`arm64`) | Unsigned `.ipa` for AltStore / SideStore / Sideloadly |
+| **Android** | [`LyricSync.apk`](https://github.com/Jaswanth0811/LyricSync/releases/latest/download/LyricSync.apk) | `1.0.5` (`versionCode = 23`) | Android 7.0 (`API 24`) – 15 (`API 35`) | Package `com.lyric.sync` |
+| **iOS** | [`LyricSync-iOS.ipa`](https://github.com/Jaswanth0811/LyricSync/releases/latest/download/LyricSync-iOS.ipa) | `1.0.5` (build `8`) | iOS 17.0+ (`arm64`) | Unsigned `.ipa` for AltStore / SideStore / Sideloadly |
 
-**Android APK SHA-256:** `61d5f49fa494a545487ff0e7d00077bae834037f1ca6e6238e8876e3981dfc8d`
+**Android APK SHA-256:** `092470282ad035cce0e83209781a356f463d097c784a812d32330e37cca90064`
 
 Android sideloading requires enabling **Install unknown apps** for whichever app you download it with (future updates install directly inside LyricSync). iOS users can sideload `LyricSync-iOS.ipa` with **AltStore**, **SideStore**, or **Sideloadly** using a free Apple ID.
 

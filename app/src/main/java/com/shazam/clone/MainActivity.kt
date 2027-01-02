@@ -32,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import com.shazam.clone.model.TrackItem
+import com.shazam.clone.recognition.YouTubeAudioHost
 import com.shazam.clone.service.AutoSyncService
 import com.shazam.clone.service.PopupOverlayService
 import com.shazam.clone.ui.AppScreen
@@ -64,6 +65,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val state by viewModel.uiState.collectAsState()
             val playback by viewModel.previewPlayer.state.collectAsState()
+            val youtubePlayback by viewModel.youtubePlayer.state.collectAsState()
             val autoSyncRunning by AutoSyncService.isRunning.collectAsState()
             val hasOverlay by hasOverlayPermissionState
             var pendingAction by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -163,6 +165,7 @@ class MainActivity : ComponentActivity() {
                 }
 
                 CompositionLocalProvider(LocalGlassBlur provides state.settings.glassBlurLevel) {
+                YouTubeAudioHost(viewModel.youtubePlayer)
                 Crossfade(
                     targetState = state.screen,
                     animationSpec = tween(220),
@@ -238,11 +241,12 @@ class MainActivity : ComponentActivity() {
                                 val isSaved = state.history.any { it.id == track.id }
                                 TrackDetailScreen(
                                     track = track,
+                                    detailMode = state.detailMode,
                                     isSaved = isSaved,
                                     lyricsState = state.lyricsState,
                                     songInfo = state.songInfo,
                                     relatedTracks = state.relatedTracks,
-                                    playbackState = playback,
+                                    youtubePlayback = youtubePlayback,
                                     livePositionMs = state.livePositionMs,
                                     isLiveSynced = state.isLiveSynced,
                                     isLiveClockRunning = state.isLiveClockRunning,
@@ -255,9 +259,10 @@ class MainActivity : ComponentActivity() {
                                     translatedLines = state.translatedLines,
                                     isTransformingLyrics = state.isTransformingLyrics,
                                     onBack = { viewModel.navigateBack() },
+                                    onSelectMode = { viewModel.setDetailMode(it) },
                                     onToggleSave = { viewModel.toggleSaveActiveTrack() },
-                                    onTogglePreview = { viewModel.togglePreview(it) },
-                                    onSeekPreview = { viewModel.previewPlayer.seekTo(it) },
+                                    onToggleYouTubeSong = { viewModel.toggleYouTubeSong(it) },
+                                    onSeekYouTubeSong = { viewModel.youtubePlayer.seekTo(it) },
                                     onSeekManualOrLive = { viewModel.seekManualOrLive(it) },
                                     onToggleLiveClock = { viewModel.toggleLiveClock() },
                                     onResyncLive = { withMicPermission { viewModel.resyncToCapturedLive() } },

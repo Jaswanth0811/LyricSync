@@ -45,8 +45,8 @@ android {
         applicationId = "com.lyric.sync"
         minSdk = 24
         targetSdk = 35
-        versionCode = 22
-        versionName = "1.0.4"
+        versionCode = 23
+        versionName = "1.0.5"
 
         vectorDrawables {
             useSupportLibrary = true
