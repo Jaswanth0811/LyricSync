@@ -7,6 +7,7 @@ struct TrackDetailView: View {
 
     var body: some View {
         TrackDetailBody(ytPlayer: vm.youtubePlayer, track: track)
+            .id(track.id)
     }
 }
 
@@ -168,7 +169,11 @@ private struct TrackDetailBody: View {
 
                             if isSongMode {
                                 Button {
-                                    vm.toggleYouTubeSong(track)
+                                    if ytState.isUnavailable {
+                                        vm.retryYouTubeSong(track)
+                                    } else {
+                                        vm.toggleYouTubeSong(track)
+                                    }
                                 } label: {
                                     ZStack {
                                         Circle()
@@ -202,7 +207,7 @@ private struct TrackDetailBody: View {
                     if isSongMode {
                         if ytState.isUnavailable {
                             Button {
-                                vm.toggleYouTubeSong(track)
+                                vm.retryYouTubeSong(track)
                             } label: {
                                 HStack(spacing: 8) {
                                     Image(systemName: "exclamationmark.circle")
@@ -417,11 +422,9 @@ private struct TrackDetailBody: View {
                         } label: {
                             Label("Sources", systemImage: "slider.horizontal.3")
                         }
-                        if !isSongMode {
-                            Divider()
-                            Button { vm.lyricsOffsetMs -= 500 } label: { Label("Delay −0.5s", systemImage: "minus.circle") }
-                            Button { vm.lyricsOffsetMs += 500 } label: { Label("Advance +0.5s", systemImage: "plus.circle") }
-                        }
+                        Divider()
+                        Button { vm.lyricsOffsetMs -= 500 } label: { Label("Delay −0.5s", systemImage: "minus.circle") }
+                        Button { vm.lyricsOffsetMs += 500 } label: { Label("Advance +0.5s", systemImage: "plus.circle") }
                     } label: {
                         Image(systemName: "line.3.horizontal")
                             .font(.system(size: 15, weight: .semibold))

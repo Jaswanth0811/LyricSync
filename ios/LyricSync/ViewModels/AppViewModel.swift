@@ -158,6 +158,14 @@ final class AppViewModel: ObservableObject {
         youtubePlayer.toggle(track: track)
     }
 
+    func retryYouTubeSong(_ track: TrackItem) {
+        stopPreview()
+        clockTask?.cancel()
+        isClockRunning = false
+        if detailMode != .song { detailMode = .song }
+        youtubePlayer.retry(track: track)
+    }
+
     func toggleSaveActiveTrack() {
         guard let track = activeTrack else { return }
         if history.contains(where: { $0.cacheKey == track.cacheKey }) {
@@ -205,7 +213,7 @@ final class AppViewModel: ObservableObject {
                         isLiveSynced = true
                         anchorClock(to: existing)
                     } else {
-                        openTrack(matched, saveToHistory: true)
+                        openTrack(matched, saveToHistory: true, fromRecognition: true)
                     }
                     return
                 case .noMatch:
@@ -229,12 +237,12 @@ final class AppViewModel: ObservableObject {
         }
     }
 
-    func openTrack(_ track: TrackItem, saveToHistory: Bool = false) {
+    func openTrack(_ track: TrackItem, saveToHistory: Bool = false, fromRecognition: Bool = false) {
         stopPreview()
         youtubePlayer.stop()
         isPreviewSyncActive = false
         activeTrack = track
-        detailMode = track.isLiveCapture ? .lyrics : .song
+        detailMode = (fromRecognition || track.isLiveCapture) ? .lyrics : .song
         isLiveSynced = track.isLiveCapture
         relatedTracks = []
         lyrics = nil

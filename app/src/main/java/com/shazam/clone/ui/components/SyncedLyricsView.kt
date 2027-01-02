@@ -442,8 +442,8 @@ fun SyncedLyricsView(
                                             }
                                         }
 
-                                        // Sync offset controls (when synced)
-                                        if (result != null && result.timingType.isSynced && !isSongMode) {
+                                        // Sync offset controls (when synced, works in both Lyrics & Song modes)
+                                        if (result != null && result.timingType.isSynced) {
                                             HorizontalDivider(color = mono.divider, modifier = Modifier.padding(horizontal = 12.dp))
                                             Row(
                                                 modifier = Modifier

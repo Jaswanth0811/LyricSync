@@ -48,10 +48,27 @@ object YouTubeSongResolver {
         "topic", "official lyric", "lyric video", "lyrics",
     )
 
-    suspend fun findSongCandidates(track: TrackItem): List<YouTubeSongMatch> = withContext(Dispatchers.IO) {
-        val key = "${track.title.lowercase(Locale.ROOT).trim()}|${primaryArtist(track.artist).lowercase(Locale.ROOT).trim()}"
+    private fun cacheKey(track: TrackItem): String =
+        "${track.title.lowercase(Locale.ROOT).trim()}|${primaryArtist(track.artist).lowercase(Locale.ROOT).trim()}"
+
+    fun clearCacheFor(track: TrackItem) {
+        val key = cacheKey(track)
         synchronized(cache) {
-            cache[key]?.let { return@withContext it }
+            cache.remove(key)
+        }
+    }
+
+    suspend fun findSongCandidates(
+        track: TrackItem,
+        forceRefresh: Boolean = false,
+    ): List<YouTubeSongMatch> = withContext(Dispatchers.IO) {
+        val key = cacheKey(track)
+        if (forceRefresh) {
+            synchronized(cache) { cache.remove(key) }
+        } else {
+            synchronized(cache) {
+                cache[key]?.let { return@withContext it }
+            }
         }
 
         val cleanTitle = cleanQueryTitle(track.title)
@@ -77,11 +94,21 @@ object YouTubeSongResolver {
             }
         }
 
-        // Keep only confident song matches, ranked best-first (up to 5 fallbacks if one disables embed)
+        // 3. Fallback: NewPipeExtractor YouTube search (resilient to Innertube schema changes)
+        if (rawCandidates.values.none { it.score >= 38 }) {
+            runCatching { searchWithNewPipe(query, track) }.getOrNull()?.forEach { match ->
+                val prev = rawCandidates[match.videoId]
+                if (prev == null || match.score > prev.score) {
+                    rawCandidates[match.videoId] = match
+                }
+            }
+        }
+
+        // Keep only confident song matches, ranked best-first (up to 6 fallbacks if a stream refuses)
         val ranked = rawCandidates.values
             .filter { it.score >= 38 }
             .sortedWith(compareByDescending<YouTubeSongMatch> { it.isOfficialAudio }.thenByDescending { it.score })
-            .take(5)
+            .take(6)
 
         if (ranked.isNotEmpty()) {
             synchronized(cache) {
@@ -89,6 +116,40 @@ object YouTubeSongResolver {
             }
         }
         ranked
+    }
+
+    private fun searchWithNewPipe(query: String, track: TrackItem): List<YouTubeSongMatch> {
+        YouTubeFullSongPlayer.ensureNewPipeInitialized()
+        val extractor = org.schabi.newpipe.extractor.ServiceList.YouTube.getSearchExtractor(query)
+        extractor.fetchPage()
+        return extractor.initialPage.items
+            .filterIsInstance<org.schabi.newpipe.extractor.stream.StreamInfoItem>()
+            .mapNotNull { item ->
+                val vid = Regex("(?:v=|youtu\\.be/|/shorts/|/live/)([a-zA-Z0-9_-]{11})")
+                    .find(item.url.orEmpty())?.groupValues?.getOrNull(1)
+                    ?: return@mapNotNull null
+                val title = item.name.orEmpty().trim()
+                if (title.isBlank()) return@mapNotNull null
+                val channel = item.uploaderName.orEmpty().trim()
+                val durMs = if (item.duration > 0) item.duration * 1000L else 0L
+                val isTopic = channel.contains("- Topic", ignoreCase = true)
+                val score = scoreCandidate(
+                    track = track,
+                    candTitle = title,
+                    candChannel = channel,
+                    candDurMs = durMs,
+                    isAtv = isTopic,
+                    fromYtm = false,
+                )
+                YouTubeSongMatch(
+                    videoId = vid,
+                    title = title,
+                    channel = channel,
+                    durationMs = durMs,
+                    score = score,
+                    isOfficialAudio = isTopic || isOfficialAudioText(title, channel),
+                )
+            }
     }
 
     private fun searchYouTubeMusic(query: String, track: TrackItem): List<YouTubeSongMatch> {

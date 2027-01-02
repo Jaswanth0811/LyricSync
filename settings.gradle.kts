@@ -25,6 +25,7 @@ dependencyResolutionManagement {
             }
             filter {
                 includeGroup("com.github.hitenpatel")
+                includeGroup("com.github.TeamNewPipe")
             }
         }
     }

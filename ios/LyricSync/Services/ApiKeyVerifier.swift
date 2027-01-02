@@ -1,7 +1,7 @@
 import Foundation
 
 enum ApiKeyVerifier {
-    static let userAgent = "LyricSync-iOS/1.0.5 (https://github.com/Jaswanth0811/LyricSync; iOS)"
+    static let userAgent = "LyricSync-iOS/1.0.5.1 (https://github.com/Jaswanth0811/LyricSync; iOS)"
     static let geminiModels = [
         "gemini-3.5-flash-lite",
         "gemini-3.8-flash",

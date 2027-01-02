@@ -104,7 +104,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val lyricsRepository = LyricsRepository(storage)
     private val transformService = LyricsTransformService(storage)
     val previewPlayer = PreviewAudioPlayer()
-    val youtubePlayer = YouTubeFullSongPlayer()
+    val youtubePlayer = YouTubeFullSongPlayer(application)
 
     private var listenJob: Job? = null
     private var resyncJob: Job? = null
@@ -434,6 +434,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(detailMode = TrackDetailMode.SONG) }
         }
         youtubePlayer.toggle(track)
+    }
+
+    fun retryYouTubeSong(track: TrackItem) {
+        previewPlayer.stop()
+        stopLiveClock()
+        if (_uiState.value.detailMode != TrackDetailMode.SONG) {
+            _uiState.update { it.copy(detailMode = TrackDetailMode.SONG) }
+        }
+        youtubePlayer.retry(track)
     }
 
     private fun fetchSongInfoFor(track: TrackItem, forceRefresh: Boolean = false) {

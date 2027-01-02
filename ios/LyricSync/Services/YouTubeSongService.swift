@@ -52,9 +52,21 @@ enum YouTubeSongResolver {
 
     private static var cache: [String: [YouTubeSongMatch]] = [:]
 
-    static func findSongCandidates(track: TrackItem) async -> [YouTubeSongMatch] {
-        let key = "\(track.title.lowercased())|\(primaryArtist(track.artist).lowercased())"
-        if let hit = cache[key] { return hit }
+    private static func cacheKey(for track: TrackItem) -> String {
+        "\(track.title.lowercased())|\(primaryArtist(track.artist).lowercased())"
+    }
+
+    static func clearCache(for track: TrackItem) {
+        cache.removeValue(forKey: cacheKey(for: track))
+    }
+
+    static func findSongCandidates(track: TrackItem, forceRefresh: Bool = false) async -> [YouTubeSongMatch] {
+        let key = cacheKey(for: track)
+        if forceRefresh {
+            cache.removeValue(forKey: key)
+        } else if let hit = cache[key] {
+            return hit
+        }
 
         let title = cleanQueryTitle(track.title)
         let artist = primaryArtist(track.artist)
@@ -399,12 +411,35 @@ final class YouTubeFullSongPlayer: NSObject, ObservableObject, WKScriptMessageHa
         }
     }
 
+    func retry(track: TrackItem) {
+        YouTubeSongResolver.clearCache(for: track)
+        stopCurrent(resetTrack: false)
+        activeTrack = track
+        candidates = []
+        candidateIndex = 0
+        autoPlayWhenReady = true
+        state = YouTubePlaybackState(trackId: track.id, status: .resolving, durationMs: track.durationMs)
+
+        resolveTask?.cancel()
+        resolveTask = Task {
+            let found = await YouTubeSongResolver.findSongCandidates(track: track, forceRefresh: true)
+            if Task.isCancelled || activeTrack?.id != track.id { return }
+            guard !found.isEmpty else {
+                markUnavailable("Song is not available on YouTube Music.")
+                return
+            }
+            candidates = found
+            candidateIndex = 0
+            loadCurrentCandidate(autoPlay: true)
+        }
+    }
+
     func toggle(track: TrackItem) {
         if state.trackId == track.id {
             switch state.status {
             case .playing: pause()
             case .paused: resume()
-            case .unavailable: prepare(track: track, autoPlay: true)
+            case .unavailable: retry(track: track)
             case .resolving, .buffering:
                 autoPlayWhenReady.toggle()
                 if !autoPlayWhenReady { pause() }

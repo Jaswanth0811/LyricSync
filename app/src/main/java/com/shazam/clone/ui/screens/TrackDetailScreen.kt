@@ -128,6 +128,7 @@ fun TrackDetailScreen(
     onSelectMode: (TrackDetailMode) -> Unit,
     onToggleSave: () -> Unit,
     onToggleYouTubeSong: (TrackItem) -> Unit,
+    onRetryYouTubeSong: (TrackItem) -> Unit,
     onSeekYouTubeSong: (Long) -> Unit,
     onSeekManualOrLive: (Long) -> Unit,
     onToggleLiveClock: () -> Unit,
@@ -142,8 +143,8 @@ fun TrackDetailScreen(
     onOpenRelatedTrack: (TrackItem) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var activeTab by remember { mutableIntStateOf(0) }
-    var isLyricsFullScreen by remember { mutableStateOf(false) }
+    var activeTab by remember(track.id) { mutableIntStateOf(0) }
+    var isLyricsFullScreen by remember(track.id) { mutableStateOf(false) }
     var showShareDialog by remember { mutableStateOf(false) }
     var lyricOffsetMs by remember(track.id) { mutableLongStateOf(0L) }
 
@@ -337,7 +338,9 @@ fun TrackDetailScreen(
                                                 .background(if (isUnavailable) mono.fg.copy(alpha = 0.14f) else mono.accentBg)
                                                 .liquidGlassGlint(topLeftAlpha = if (isUnavailable) 0.1f else 0.42f, bottomRightAlpha = 0.14f, glintOffsetX = 0.3f)
                                                 .border(1.dp, mono.fg.copy(alpha = if (isUnavailable) 0.2f else 0.35f), CircleShape)
-                                                .clickable { onToggleYouTubeSong(track) },
+                                                .clickable {
+                                                    if (isUnavailable) onRetryYouTubeSong(track) else onToggleYouTubeSong(track)
+                                                },
                                             contentAlignment = Alignment.Center,
                                         ) {
                                             when {
@@ -386,7 +389,7 @@ fun TrackDetailScreen(
                                             .clip(RoundedCornerShape(16.dp))
                                             .background(mono.fg.copy(alpha = 0.08f))
                                             .border(0.8.dp, mono.divider, RoundedCornerShape(16.dp))
-                                            .clickable { onToggleYouTubeSong(track) }
+                                            .clickable { onRetryYouTubeSong(track) }
                                             .padding(horizontal = 14.dp, vertical = 10.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -456,6 +459,13 @@ fun TrackDetailScreen(
                                                 fontSize = 11.sp,
                                                 modifier = Modifier.padding(horizontal = 22.dp, vertical = 1.dp),
                                             )
+                                        } else if (ytStatus == YouTubePlayStatus.BUFFERING && ytPosMs == 0L) {
+                                            Text(
+                                                text = "Streaming audio…",
+                                                color = mono.fgMuted,
+                                                fontSize = 11.sp,
+                                                modifier = Modifier.padding(horizontal = 22.dp, vertical = 1.dp),
+                                            )
                                         }
                                     }
                                 }
@@ -520,7 +530,12 @@ fun TrackDetailScreen(
                         trackArtworkUrl = track.highResArtworkUrl,
                         totalDurationMs = if (isSongMode) ytDurMs else track.durationMs,
                         onSeekSlider = { targetMs ->
-                            if (isSongMode) onSeekYouTubeSong(targetMs) else onSeekManualOrLive(targetMs)
+                            if (isSongMode) {
+                                lyricOffsetMs = 0L
+                                onSeekYouTubeSong(targetMs)
+                            } else {
+                                onSeekManualOrLive(targetMs)
+                            }
                         },
                         isSongMode = isSongMode,
                         onPauseLiveSync = onToggleLiveClock,

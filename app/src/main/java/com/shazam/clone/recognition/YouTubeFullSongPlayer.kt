@@ -1,22 +1,24 @@
 package com.shazam.clone.recognition
 
-import android.annotation.SuppressLint
+import android.content.Context
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
-import android.webkit.JavascriptInterface
-import android.webkit.WebChromeClient
-import android.webkit.WebResourceRequest
-import android.webkit.WebSettings
-import android.webkit.WebView
-import android.webkit.WebViewClient
-import androidx.compose.foundation.layout.size
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
+import android.util.Log
+import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import com.shazam.clone.data.NetworkClient
 import com.shazam.clone.model.TrackItem
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -28,6 +30,29 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import okhttp3.ConnectionPool
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.OkHttpClient
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.schabi.newpipe.extractor.MediaFormat
+import org.schabi.newpipe.extractor.NewPipe
+import org.schabi.newpipe.extractor.ServiceList
+import org.schabi.newpipe.extractor.downloader.Downloader
+import org.schabi.newpipe.extractor.downloader.Request
+import org.schabi.newpipe.extractor.downloader.Response
+import org.schabi.newpipe.extractor.exceptions.AgeRestrictedContentException
+import org.schabi.newpipe.extractor.exceptions.ContentNotAvailableException
+import org.schabi.newpipe.extractor.exceptions.GeographicRestrictionException
+import org.schabi.newpipe.extractor.exceptions.ReCaptchaException
+import org.schabi.newpipe.extractor.stream.AudioStream
+import org.schabi.newpipe.extractor.stream.DeliveryMethod
+import org.schabi.newpipe.extractor.stream.StreamType
+import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 
 enum class YouTubePlayStatus {
     IDLE,
@@ -53,40 +78,148 @@ data class YouTubePlaybackState(
 }
 
 /**
- * In-app full-song player backed strictly by YouTube Music / YouTube via the official
- * YouTube IFrame Player API inside a tiny attached WebView.
+ * BitChord-style native YouTube Music audio streaming player.
  *
- * - Automatically falls back across up to 5 ranked song candidates if a video disables embedding.
- * - Reports UNAVAILABLE cleanly when no playable YouTube song exists (never substitutes 30s previews).
- * - Smoothly interpolates position at ~28 Hz between JS polls for crisp syllable karaoke sweep.
+ * Uses NewPipeExtractor (with BitChord's patched Android-<13-safe Utils.java, serialised Rhino
+ * extraction gate, and `/youtubei/v1/next` short-circuit) to resolve signature-ciphered and
+ * `n`-deobfuscated `googlevideo.com` audio URLs, byte-range `probe()`s every candidate before
+ * playing, and streams directly in Media3 ExoPlayer via OkHttpDataSource.
+ *
+ * Zero hidden WebView, accurate 28 Hz position tracking for syllable-synced lyrics, and true
+ * cache-clearing Retry.
  */
-class YouTubeFullSongPlayer {
+@OptIn(UnstableApi::class)
+class YouTubeFullSongPlayer(context: Context) {
+
+    private val appContext = context.applicationContext
     private val mainHandler = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private val _state = MutableStateFlow(YouTubePlaybackState())
     val state: StateFlow<YouTubePlaybackState> = _state.asStateFlow()
 
-    private var webView: WebView? = null
-    private var bridgeReady = false
+    private var exoPlayer: ExoPlayer? = null
     private var resolveJob: Job? = null
     private var tickerJob: Job? = null
-    private var watchdogJob: Job? = null
 
     private var activeTrack: TrackItem? = null
     private var candidates: List<YouTubeSongMatch> = emptyList()
     private var candidateIndex = 0
     private var autoPlayWhenReady = false
-    private var pendingCommand: String? = null
+    private var currentStreamUrl: String? = null
+    private var failedUrlsForCurrentVideo = mutableSetOf<String>()
 
-    private var lastBridgePosMs = 0L
-    private var lastBridgeElapsedMs = 0L
+    private fun ensurePlayer(): ExoPlayer {
+        exoPlayer?.let { return it }
+        val dataSourceFactory = OkHttpDataSource.Factory(mediaClient)
+        val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
+        val attrs = AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA)
+            .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+            .build()
+        return ExoPlayer.Builder(appContext)
+            .setMediaSourceFactory(mediaSourceFactory)
+            .setAudioAttributes(attrs, true)
+            .setHandleAudioBecomingNoisy(true)
+            .build()
+            .also { player ->
+                player.addListener(playerListener)
+                exoPlayer = player
+            }
+    }
+
+    private val playerListener = object : Player.Listener {
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            val player = exoPlayer ?: return
+            val cur = _state.value
+            val dur = player.duration.takeIf { it > 0L && it != C.TIME_UNSET } ?: cur.durationMs
+            val pos = player.currentPosition.coerceAtLeast(0L)
+            when (playbackState) {
+                Player.STATE_BUFFERING -> {
+                    if (autoPlayWhenReady && cur.status != YouTubePlayStatus.RESOLVING) {
+                        _state.value = cur.copy(
+                            status = YouTubePlayStatus.BUFFERING,
+                            positionMs = pos,
+                            durationMs = dur,
+                        )
+                    }
+                }
+                Player.STATE_READY -> {
+                    val isActuallyPlaying = player.isPlaying
+                    _state.value = cur.copy(
+                        status = if (isActuallyPlaying) YouTubePlayStatus.PLAYING else YouTubePlayStatus.PAUSED,
+                        positionMs = pos,
+                        durationMs = dur,
+                        errorMessage = null,
+                    )
+                    if (isActuallyPlaying) startTicker() else stopTicker()
+                }
+                Player.STATE_ENDED -> {
+                    stopTicker()
+                    autoPlayWhenReady = false
+                    _state.value = cur.copy(
+                        status = YouTubePlayStatus.PAUSED,
+                        positionMs = dur,
+                        durationMs = dur,
+                    )
+                }
+                Player.STATE_IDLE -> {
+                    stopTicker()
+                }
+            }
+        }
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            val player = exoPlayer ?: return
+            val cur = _state.value
+            if (cur.status == YouTubePlayStatus.RESOLVING || cur.status == YouTubePlayStatus.UNAVAILABLE) return
+            val dur = player.duration.takeIf { it > 0L && it != C.TIME_UNSET } ?: cur.durationMs
+            val pos = player.currentPosition.coerceAtLeast(0L)
+            if (isPlaying) {
+                _state.value = cur.copy(
+                    status = YouTubePlayStatus.PLAYING,
+                    positionMs = pos,
+                    durationMs = dur,
+                    errorMessage = null,
+                )
+                startTicker()
+            } else if (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_ENDED) {
+                stopTicker()
+                _state.value = cur.copy(
+                    status = YouTubePlayStatus.PAUSED,
+                    positionMs = pos,
+                    durationMs = dur,
+                )
+            }
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            Log.w(TAG, "ExoPlayer error for ${_state.value.videoId}: ${error.errorCodeName} ${error.message}")
+            stopTicker()
+            val curVid = _state.value.videoId
+            val badUrl = currentStreamUrl
+            if (curVid != null) {
+                recentStreams.remove(curVid)
+                if (badUrl != null) failedUrlsForCurrentVideo.add(badUrl)
+            }
+            val track = activeTrack
+            if (track != null && curVid != null) {
+                // Re-resolve trying alternative format / next candidate automatically
+                resolveAndPlayFrom(track, startIndex = candidateIndex + 1, autoPlay = autoPlayWhenReady)
+            } else {
+                markUnavailable("Song is not available on YouTube Music.")
+            }
+        }
+    }
 
     fun prepare(track: TrackItem, autoPlay: Boolean = false) {
-        if (_state.value.trackId == track.id && candidates.isNotEmpty() && _state.value.status != YouTubePlayStatus.UNAVAILABLE) {
-            if (autoPlay && !_state.value.isPlaying) {
-                resume()
-            }
+        val cur = _state.value
+        if (cur.trackId == track.id && cur.status != YouTubePlayStatus.UNAVAILABLE && currentStreamUrl != null) {
+            if (autoPlay && !cur.isPlaying) resume()
+            return
+        }
+        if (cur.trackId == track.id && resolveJob?.isActive == true) {
+            autoPlayWhenReady = autoPlayWhenReady || autoPlay
             return
         }
 
@@ -94,6 +227,7 @@ class YouTubeFullSongPlayer {
         activeTrack = track
         candidates = emptyList()
         candidateIndex = 0
+        failedUrlsForCurrentVideo.clear()
         autoPlayWhenReady = autoPlay
         _state.value = YouTubePlaybackState(
             trackId = track.id,
@@ -103,15 +237,49 @@ class YouTubeFullSongPlayer {
 
         resolveJob?.cancel()
         resolveJob = scope.launch {
-            val found = YouTubeSongResolver.findSongCandidates(track)
+            val found = YouTubeSongResolver.findSongCandidates(track, forceRefresh = false)
             if (activeTrack?.id != track.id) return@launch
             if (found.isEmpty()) {
                 markUnavailable("Song is not available on YouTube Music.")
                 return@launch
             }
             candidates = found
-            candidateIndex = 0
-            loadCurrentCandidate(autoPlay = autoPlayWhenReady)
+            resolveAndPlayFrom(track, startIndex = 0, autoPlay = autoPlayWhenReady)
+        }
+    }
+
+    /**
+     * Clears both search-candidate cache and resolved stream-URL cache for this track, then runs
+     * a completely fresh YouTube Music search + NewPipe extraction + probe + playback.
+     */
+    fun retry(track: TrackItem) {
+        val oldIds = candidates.map { it.videoId }
+        oldIds.forEach { recentStreams.remove(it) }
+        YouTubeSongResolver.clearCacheFor(track)
+
+        stopCurrentPlayback(resetTrack = false)
+        activeTrack = track
+        candidates = emptyList()
+        candidateIndex = 0
+        failedUrlsForCurrentVideo.clear()
+        autoPlayWhenReady = true
+        _state.value = YouTubePlaybackState(
+            trackId = track.id,
+            status = YouTubePlayStatus.RESOLVING,
+            durationMs = track.durationMs,
+            errorMessage = null,
+        )
+
+        resolveJob?.cancel()
+        resolveJob = scope.launch {
+            val found = YouTubeSongResolver.findSongCandidates(track, forceRefresh = true)
+            if (activeTrack?.id != track.id) return@launch
+            if (found.isEmpty()) {
+                markUnavailable("Song is not available on YouTube Music.")
+                return@launch
+            }
+            candidates = found
+            resolveAndPlayFrom(track, startIndex = 0, autoPlay = true)
         }
     }
 
@@ -121,7 +289,7 @@ class YouTubeFullSongPlayer {
             when (cur.status) {
                 YouTubePlayStatus.PLAYING -> pause()
                 YouTubePlayStatus.PAUSED -> resume()
-                YouTubePlayStatus.UNAVAILABLE -> prepare(track, autoPlay = true)
+                YouTubePlayStatus.UNAVAILABLE -> retry(track)
                 YouTubePlayStatus.RESOLVING, YouTubePlayStatus.BUFFERING -> {
                     autoPlayWhenReady = !autoPlayWhenReady
                     if (!autoPlayWhenReady) pause()
@@ -136,402 +304,556 @@ class YouTubeFullSongPlayer {
     fun resume() {
         val track = activeTrack ?: return
         autoPlayWhenReady = true
-        if (candidates.isEmpty()) {
-            prepare(track, autoPlay = true)
-            return
-        }
         val cur = _state.value
         if (cur.status == YouTubePlayStatus.UNAVAILABLE) {
+            retry(track)
+            return
+        }
+        if (currentStreamUrl == null) {
             prepare(track, autoPlay = true)
             return
         }
-        if (cur.durationMs > 0L && cur.positionMs >= cur.durationMs - 500L) {
-            seekTo(0L)
+        mainHandler.post {
+            val player = ensurePlayer()
+            if (cur.durationMs > 0L && player.currentPosition >= cur.durationMs - 500L) {
+                player.seekTo(0L)
+            }
+            player.playWhenReady = true
+            player.play()
         }
-        evalJs("if(window.lsPlay) lsPlay();")
-        _state.value = cur.copy(status = YouTubePlayStatus.BUFFERING)
-        startWatchdog(candidateIndex)
     }
 
     fun pause() {
         autoPlayWhenReady = false
-        watchdogJob?.cancel()
-        evalJs("if(window.lsPause) lsPause();")
+        stopTicker()
+        mainHandler.post {
+            exoPlayer?.let { player ->
+                player.playWhenReady = false
+                player.pause()
+            }
+        }
         val cur = _state.value
         if (cur.status == YouTubePlayStatus.PLAYING || cur.status == YouTubePlayStatus.BUFFERING) {
             _state.value = cur.copy(status = YouTubePlayStatus.PAUSED)
         }
-        tickerJob?.cancel()
     }
 
     fun seekTo(positionMs: Long) {
         val maxDur = _state.value.durationMs
         val clamped = if (maxDur > 0L) positionMs.coerceIn(0L, maxDur) else positionMs.coerceAtLeast(0L)
-        lastBridgePosMs = clamped
-        lastBridgeElapsedMs = SystemClock.elapsedRealtime()
         _state.value = _state.value.copy(positionMs = clamped)
-        val sec = clamped / 1000.0
-        evalJs("if(window.lsSeek) lsSeek($sec);")
+        mainHandler.post {
+            exoPlayer?.seekTo(clamped)
+        }
     }
 
     fun stop() {
         stopCurrentPlayback(resetTrack = true)
     }
 
+    fun release() {
+        stop()
+        mainHandler.post {
+            exoPlayer?.removeListener(playerListener)
+            exoPlayer?.release()
+            exoPlayer = null
+        }
+        scope.cancel()
+    }
+
     private fun stopCurrentPlayback(resetTrack: Boolean) {
         resolveJob?.cancel()
         resolveJob = null
-        tickerJob?.cancel()
-        tickerJob = null
-        watchdogJob?.cancel()
-        watchdogJob = null
+        stopTicker()
         autoPlayWhenReady = false
-        evalJs("if(window.lsStop) lsStop();")
+        currentStreamUrl = null
+        mainHandler.post {
+            exoPlayer?.let { player ->
+                player.playWhenReady = false
+                player.stop()
+                player.clearMediaItems()
+            }
+        }
         if (resetTrack) {
             activeTrack = null
             candidates = emptyList()
             candidateIndex = 0
+            failedUrlsForCurrentVideo.clear()
             _state.value = YouTubePlaybackState()
         }
     }
 
-    private fun loadCurrentCandidate(autoPlay: Boolean) {
-        val track = activeTrack ?: return
-        val match = candidates.getOrNull(candidateIndex)
-        if (match == null) {
-            markUnavailable("Song is not available on YouTube Music.")
-            return
+    private fun resolveAndPlayFrom(track: TrackItem, startIndex: Int, autoPlay: Boolean) {
+        resolveJob?.cancel()
+        resolveJob = scope.launch {
+            if (startIndex >= candidates.size) {
+                markUnavailable("Song is not available on YouTube Music.")
+                return@launch
+            }
+
+            _state.value = _state.value.copy(
+                trackId = track.id,
+                status = YouTubePlayStatus.RESOLVING,
+                errorMessage = null,
+            )
+
+            var lastErrorReason: String? = null
+            for (idx in startIndex until candidates.size) {
+                if (activeTrack?.id != track.id) return@launch
+                candidateIndex = idx
+                val match = candidates[idx]
+                val resolved = try {
+                    resolveVerifiedStream(match.videoId, excludedUrls = failedUrlsForCurrentVideo)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: GeographicRestrictionException) {
+                    lastErrorReason = "Song is region-restricted on YouTube Music."
+                    Log.w(TAG, "Geo-restricted ${match.videoId}: ${e.message}")
+                    null
+                } catch (e: AgeRestrictedContentException) {
+                    lastErrorReason = "Song is age-restricted on YouTube Music."
+                    Log.w(TAG, "Age-restricted ${match.videoId}: ${e.message}")
+                    null
+                } catch (e: ContentNotAvailableException) {
+                    lastErrorReason = "Song is not available on YouTube Music."
+                    Log.w(TAG, "Unavailable ${match.videoId}: ${e.message}")
+                    null
+                } catch (e: Exception) {
+                    lastErrorReason = e.message?.takeIf { it.isNotBlank() && it.length < 70 }
+                        ?: "Song is not available on YouTube Music."
+                    Log.w(TAG, "Resolve failed for ${match.videoId}: ${e.javaClass.simpleName}: ${e.message}")
+                    null
+                }
+
+                if (resolved != null) {
+                    if (activeTrack?.id != track.id) return@launch
+                    currentStreamUrl = resolved.url
+                    startExoPlayback(track, match, resolved, autoPlay = autoPlay)
+                    return@launch
+                }
+            }
+
+            markUnavailable(lastErrorReason ?: "Song is not available on YouTube Music.")
         }
-        lastBridgePosMs = 0L
-        lastBridgeElapsedMs = SystemClock.elapsedRealtime()
+    }
+
+    private fun startExoPlayback(
+        track: TrackItem,
+        match: YouTubeSongMatch,
+        stream: ResolvedStream,
+        autoPlay: Boolean,
+    ) {
+        val dur = when {
+            stream.durationMs > 0L -> stream.durationMs
+            match.durationMs > 0L -> match.durationMs
+            else -> track.durationMs
+        }
         _state.value = _state.value.copy(
             trackId = track.id,
             status = if (autoPlay) YouTubePlayStatus.BUFFERING else YouTubePlayStatus.PAUSED,
             videoId = match.videoId,
             matchedTitle = match.title,
-            durationMs = if (match.durationMs > 0L) match.durationMs else track.durationMs,
+            durationMs = dur,
             positionMs = 0L,
             errorMessage = null,
         )
-        val js = "if(window.lsLoad) lsLoad('${match.videoId}', ${if (autoPlay) "true" else "false"});"
-        if (bridgeReady && webView != null) {
-            evalJs(js)
-        } else {
-            pendingCommand = js
-        }
-        if (autoPlay) startWatchdog(candidateIndex)
-    }
-
-    private fun tryNextCandidateOrFail(reason: String) {
-        watchdogJob?.cancel()
-        tickerJob?.cancel()
-        val nextIdx = candidateIndex + 1
-        if (nextIdx < candidates.size && activeTrack != null) {
-            candidateIndex = nextIdx
-            loadCurrentCandidate(autoPlay = autoPlayWhenReady)
-        } else {
-            markUnavailable(reason)
+        mainHandler.post {
+            val player = ensurePlayer()
+            val mediaItem = MediaItem.Builder()
+                .setUri(Uri.parse(stream.url))
+                .apply {
+                    when {
+                        stream.isHls -> setMimeType(MimeTypes.APPLICATION_M3U8)
+                        stream.mimeType.isNotBlank() -> setMimeType(stream.mimeType)
+                    }
+                }
+                .build()
+            player.setMediaItem(mediaItem)
+            player.prepare()
+            player.playWhenReady = autoPlay
+            if (autoPlay) {
+                player.play()
+            }
         }
     }
 
     private fun markUnavailable(message: String) {
-        watchdogJob?.cancel()
-        tickerJob?.cancel()
+        stopTicker()
         autoPlayWhenReady = false
+        currentStreamUrl = null
         _state.value = _state.value.copy(
             status = YouTubePlayStatus.UNAVAILABLE,
             errorMessage = message,
         )
     }
 
-    private fun startWatchdog(expectedIdx: Int) {
-        watchdogJob?.cancel()
-        watchdogJob = scope.launch {
-            delay(11_000L)
-            if (candidateIndex == expectedIdx && _state.value.status == YouTubePlayStatus.BUFFERING && autoPlayWhenReady) {
-                tryNextCandidateOrFail("Song is not available on YouTube Music.")
-            }
-        }
-    }
-
-    private fun startInterpolationTicker() {
-        tickerJob?.cancel()
+    private fun startTicker() {
+        if (tickerJob?.isActive == true) return
         tickerJob = scope.launch {
             while (isActive) {
-                val cur = _state.value
-                if (cur.status == YouTubePlayStatus.PLAYING) {
-                    val delta = (SystemClock.elapsedRealtime() - lastBridgeElapsedMs).coerceIn(0L, 1200L)
-                    val est = (lastBridgePosMs + delta).let { p ->
-                        if (cur.durationMs > 0L) p.coerceAtMost(cur.durationMs) else p
-                    }
-                    _state.value = cur.copy(positionMs = est)
+                val player = exoPlayer
+                if (player != null && player.isPlaying) {
+                    val pos = player.currentPosition.coerceAtLeast(0L)
+                    val dur = player.duration.takeIf { it > 0L && it != C.TIME_UNSET } ?: _state.value.durationMs
+                    _state.value = _state.value.copy(
+                        status = YouTubePlayStatus.PLAYING,
+                        positionMs = pos,
+                        durationMs = dur,
+                    )
                 } else {
                     break
                 }
-                delay(36L)
+                delay(34L) // ~29 Hz for smooth syllable-level karaoke lyric sweep
             }
         }
     }
 
-    private fun evalJs(script: String) {
-        mainHandler.post {
-            val wv = webView ?: return@post
-            runCatching { wv.evaluateJavascript(script, null) }
-        }
-    }
-
-    @SuppressLint("SetJavaScriptEnabled")
-    fun attachWebView(wv: WebView) {
-        if (webView === wv) return
-        webView = wv
-        bridgeReady = false
-
-        wv.settings.apply {
-            javaScriptEnabled = true
-            domStorageEnabled = true
-            mediaPlaybackRequiresUserGesture = false
-            cacheMode = WebSettings.LOAD_DEFAULT
-            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-            userAgentString = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Mobile Safari/537.36"
-        }
-        wv.webChromeClient = WebChromeClient()
-        wv.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                val host = request?.url?.host.orEmpty()
-                return !host.contains("youtube.com") && !host.contains("youtube-nocookie.com") && !host.contains("googlevideo.com")
-            }
-        }
-        wv.addJavascriptInterface(JsBridge(), "AndroidBridge")
-        wv.loadDataWithBaseURL(
-            "https://www.youtube.com",
-            EMBED_HTML,
-            "text/html",
-            "UTF-8",
-            null,
-        )
-    }
-
-    fun detachWebView() {
-        webView = null
-        bridgeReady = false
-    }
-
-    fun release() {
-        stop()
-        mainHandler.post {
-            webView?.destroy()
-            webView = null
-        }
-        scope.cancel()
-    }
-
-    private inner class JsBridge {
-        @JavascriptInterface
-        fun onReady() {
-            mainHandler.post {
-                bridgeReady = true
-                pendingCommand?.let {
-                    evalJs(it)
-                    pendingCommand = null
-                }
-            }
-        }
-
-        @JavascriptInterface
-        fun onState(code: Int, posSec: Double, durSec: Double) {
-            mainHandler.post {
-                val posMs = (posSec * 1000.0).toLong().coerceAtLeast(0L)
-                val durMs = (durSec * 1000.0).toLong().coerceAtLeast(0L)
-                val cur = _state.value
-                lastBridgePosMs = posMs
-                lastBridgeElapsedMs = SystemClock.elapsedRealtime()
-                val nextDur = if (durMs > 0L) durMs else cur.durationMs
-
-                when (code) {
-                    1 -> { // PLAYING
-                        watchdogJob?.cancel()
-                        _state.value = cur.copy(
-                            status = YouTubePlayStatus.PLAYING,
-                            positionMs = posMs,
-                            durationMs = nextDur,
-                            errorMessage = null,
-                        )
-                        startInterpolationTicker()
-                    }
-                    2 -> { // PAUSED
-                        watchdogJob?.cancel()
-                        tickerJob?.cancel()
-                        _state.value = cur.copy(
-                            status = YouTubePlayStatus.PAUSED,
-                            positionMs = posMs,
-                            durationMs = nextDur,
-                        )
-                    }
-                    3 -> { // BUFFERING
-                        if (autoPlayWhenReady) {
-                            _state.value = cur.copy(
-                                status = YouTubePlayStatus.BUFFERING,
-                                positionMs = posMs,
-                                durationMs = nextDur,
-                            )
-                        }
-                    }
-                    0 -> { // ENDED
-                        watchdogJob?.cancel()
-                        tickerJob?.cancel()
-                        autoPlayWhenReady = false
-                        _state.value = cur.copy(
-                            status = YouTubePlayStatus.PAUSED,
-                            positionMs = nextDur,
-                            durationMs = nextDur,
-                        )
-                    }
-                }
-            }
-        }
-
-        @JavascriptInterface
-        fun onTime(posSec: Double, durSec: Double) {
-            mainHandler.post {
-                val posMs = (posSec * 1000.0).toLong().coerceAtLeast(0L)
-                val durMs = (durSec * 1000.0).toLong().coerceAtLeast(0L)
-                val cur = _state.value
-                lastBridgePosMs = posMs
-                lastBridgeElapsedMs = SystemClock.elapsedRealtime()
-                val nextDur = if (durMs > 0L) durMs else cur.durationMs
-                if (cur.status == YouTubePlayStatus.PLAYING) {
-                    _state.value = cur.copy(positionMs = posMs, durationMs = nextDur)
-                } else if (nextDur > 0L && cur.durationMs == 0L) {
-                    _state.value = cur.copy(durationMs = nextDur)
-                }
-            }
-        }
-
-        @JavascriptInterface
-        fun onError(code: Int) {
-            mainHandler.post {
-                // Codes 2 (invalid param), 5 (HTML5), 100 (not found), 101/150/153 (embed disabled)
-                tryNextCandidateOrFail("Song is not available on YouTube Music.")
-            }
-        }
+    private fun stopTicker() {
+        tickerJob?.cancel()
+        tickerJob = null
     }
 
     companion object {
-        private const val EMBED_HTML = """
-<!DOCTYPE html>
-<html>
-<head>
-<meta name="viewport" content="width=device-width,initial-scale=1.0">
-<meta name="referrer" content="strict-origin-when-cross-origin">
-<style>html,body,#p{margin:0;padding:0;width:100%;height:100%;background:#000;overflow:hidden;}</style>
-</head>
-<body>
-<div id="p"></div>
-<script>
-var player = null;
-var ready = false;
-var pendingLoad = null;
-var tickTimer = null;
+        private const val TAG = "YouTubeFullSongPlayer"
+        private const val NEXT_ENDPOINT = "/youtubei/v1/next"
+        // Padded empty envelope (> 50 chars) so NewPipe skips the slow 7-12s unused /next call (matches BitChord).
+        private const val EMPTY_NEXT_RESPONSE =
+            """{"responseContext":{},"contents":{},"currentVideoEndpoint":{},"trackingParams":""}"""
+        private const val CHROME_UA =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36"
 
-function notifyReady() {
-  if (window.AndroidBridge && window.AndroidBridge.onReady) window.AndroidBridge.onReady();
-}
+        private const val EXTRACTOR_TIMEOUT_SECONDS = 8L
+        private const val PING_INTERVAL_SECONDS = 5L
+        private const val PROBE_TIMEOUT_SECONDS = 6L
+        private const val AUTH_BOUNDARY_BYTES = 1024L * 1024L
+        private const val PROBE_READ_BYTES = 16L * 1024L
+        private const val URL_TTL_MS = 20L * 60L * 1000L
+        private const val MAX_REMEMBERED = 32
+        private const val EXTRACTION_ATTEMPTS = 2
+        private const val EXTRACTION_RETRY_MS = 900L
 
-function startTick() {
-  if (tickTimer) return;
-  tickTimer = setInterval(function() {
-    if (!player || typeof player.getCurrentTime !== 'function') return;
-    try {
-      var t = player.getCurrentTime() || 0;
-      var d = player.getDuration() || 0;
-      if (window.AndroidBridge && window.AndroidBridge.onTime) window.AndroidBridge.onTime(t, d);
-    } catch (e) {}
-  }, 220);
-}
+        private val extractionGate = Mutex()
+        @Volatile
+        private var newPipeInitialized = false
 
-function stopTick() {
-  if (tickTimer) { clearInterval(tickTimer); tickTimer = null; }
-}
+        private val recentStreams = ConcurrentHashMap<String, ResolvedStream>()
 
-function onYouTubeIframeAPIReady() {
-  player = new YT.Player('p', {
-    height: '100%',
-    width: '100%',
-    playerVars: {
-      autoplay: 0,
-      controls: 0,
-      disablekb: 1,
-      fs: 0,
-      iv_load_policy: 3,
-      modestbranding: 1,
-      playsinline: 1,
-      rel: 0,
-      origin: 'https://www.youtube.com',
-      widget_referrer: 'https://www.youtube.com'
-    },
-    events: {
-      onReady: function() {
-        ready = true;
-        if (pendingLoad) {
-          var args = pendingLoad;
-          pendingLoad = null;
-          window.lsLoad(args.id, args.play);
+        private data class ResolvedStream(
+            val url: String,
+            val mimeType: String,
+            val kbps: Int,
+            val durationMs: Long,
+            val isHls: Boolean,
+            val cachedAtMs: Long,
+        )
+
+        private val extractorClient: OkHttpClient by lazy {
+            NetworkClient.http.newBuilder()
+                .connectionPool(ConnectionPool(4, 30, TimeUnit.SECONDS))
+                .pingInterval(PING_INTERVAL_SECONDS, TimeUnit.SECONDS)
+                .callTimeout(EXTRACTOR_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                .connectTimeout(6, TimeUnit.SECONDS)
+                .readTimeout(8, TimeUnit.SECONDS)
+                .followRedirects(true)
+                .retryOnConnectionFailure(true)
+                .build()
         }
-        notifyReady();
-      },
-      onStateChange: function(e) {
-        var t = 0, d = 0;
-        try { t = player.getCurrentTime() || 0; d = player.getDuration() || 0; } catch(err){}
-        if (e.data === 1) startTick(); else stopTick();
-        if (window.AndroidBridge && window.AndroidBridge.onState) window.AndroidBridge.onState(e.data, t, d);
-      },
-      onError: function(e) {
-        stopTick();
-        if (window.AndroidBridge && window.AndroidBridge.onError) window.AndroidBridge.onError(e.data);
-      }
-    }
-  });
-}
 
-window.lsLoad = function(videoId, shouldPlay) {
-  if (!ready || !player) { pendingLoad = {id: videoId, play: shouldPlay}; return; }
-  try {
-    if (shouldPlay) {
-      player.loadVideoById({videoId: videoId, startSeconds: 0});
-    } else {
-      player.cueVideoById({videoId: videoId, startSeconds: 0});
-    }
-  } catch (e) {
-    if (window.AndroidBridge && window.AndroidBridge.onError) window.AndroidBridge.onError(5);
-  }
-};
-window.lsPlay = function() { try { if (ready && player) player.playVideo(); } catch(e){} };
-window.lsPause = function() { try { if (ready && player) player.pauseVideo(); } catch(e){} stopTick(); };
-window.lsStop = function() { try { if (ready && player) player.stopVideo(); } catch(e){} stopTick(); };
-window.lsSeek = function(sec) { try { if (ready && player) player.seekTo(sec, true); } catch(e){} };
+        private val proberClient: OkHttpClient by lazy {
+            NetworkClient.http.newBuilder()
+                .callTimeout(PROBE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                .connectTimeout(5, TimeUnit.SECONDS)
+                .readTimeout(6, TimeUnit.SECONDS)
+                .followRedirects(true)
+                .build()
+        }
 
-var tag = document.createElement('script');
-tag.src = 'https://www.youtube.com/iframe_api';
-document.head.appendChild(tag);
-</script>
-</body>
-</html>
-"""
-    }
-}
+        private val mediaClient: OkHttpClient by lazy {
+            NetworkClient.http.newBuilder()
+                .connectTimeout(10, TimeUnit.SECONDS)
+                .readTimeout(30, TimeUnit.SECONDS)
+                .followRedirects(true)
+                .retryOnConnectionFailure(true)
+                .addInterceptor { chain ->
+                    val orig = chain.request()
+                    val urlStr = orig.url.toString()
+                    val builder = orig.newBuilder()
+                    mediaHeadersFor(urlStr).forEach { (k, v) ->
+                        builder.header(k, v)
+                    }
+                    chain.proceed(builder.build())
+                }
+                .build()
+        }
 
-/**
- * Keeps the tiny official YouTube IFrame WebView attached inside the UI hierarchy so Android
- * Chromium never suspends audio playback or JavaScript timers.
- */
-@Composable
-fun YouTubeAudioHost(player: YouTubeFullSongPlayer) {
-    AndroidView(
-        factory = { context ->
-            WebView(context).also { player.attachWebView(it) }
-        },
-        modifier = Modifier
-            .size(1.dp)
-            .alpha(0.01f),
-    )
+        private class OkHttpNewPipeDownloader : Downloader() {
+            override fun execute(request: Request): Response {
+                if (NEXT_ENDPOINT in request.url()) {
+                    return Response(200, "OK", emptyMap(), EMPTY_NEXT_RESPONSE, request.url())
+                }
+                val builder = okhttp3.Request.Builder()
+                    .method(request.httpMethod(), request.dataToSend()?.toRequestBody())
+                    .url(request.url())
+
+                var hasUserAgent = false
+                request.headers().forEach { (name, values) ->
+                    if (name.equals("User-Agent", ignoreCase = true) && values.isNotEmpty()) {
+                        hasUserAgent = true
+                    }
+                    when {
+                        values.size > 1 -> {
+                            builder.removeHeader(name)
+                            values.forEach { builder.addHeader(name, it) }
+                        }
+                        values.size == 1 -> builder.header(name, values[0])
+                    }
+                }
+                if (!hasUserAgent) {
+                    builder.header("User-Agent", CHROME_UA)
+                }
+
+                extractorClient.newCall(builder.build()).execute().use { response ->
+                    if (response.code == 429) {
+                        throw ReCaptchaException("reCaptcha Challenge requested", request.url())
+                    }
+                    return Response(
+                        response.code,
+                        response.message,
+                        response.headers.toMultimap(),
+                        response.body?.string(),
+                        response.request.url.toString(),
+                    )
+                }
+            }
+        }
+
+        fun ensureNewPipeInitialized() {
+            if (!newPipeInitialized) {
+                synchronized(this) {
+                    if (!newPipeInitialized) {
+                        NewPipe.init(OkHttpNewPipeDownloader())
+                        newPipeInitialized = true
+                    }
+                }
+            }
+        }
+
+        /**
+         * Matches BitChord's PlayerClient.forStreamUrl(url): googlevideo bakes `c=`/`cver=` into
+         * each minted stream URL and throttles/403s requests whose headers don't match that client.
+         */
+        private fun mediaHeadersFor(url: String): Map<String, String> {
+            val parsed = url.toHttpUrlOrNull() ?: return mapOf("User-Agent" to IOS_UA)
+            val name = parsed.queryParameter("c")?.uppercase(java.util.Locale.ROOT).orEmpty()
+            return when {
+                name == "VISIONOS" -> {
+                    val visionUa = runCatching {
+                        org.schabi.newpipe.extractor.services.youtube.YoutubeParsingHelper
+                            .getVisionOsUserAgent(NewPipe.getPreferredLocalization())
+                    }.getOrNull()?.takeIf { it.isNotBlank() } ?: IOS_UA
+                    mapOf("User-Agent" to visionUa)
+                }
+                name.startsWith("IOS") -> mapOf("User-Agent" to IOS_UA)
+                name == "ANDROID_VR" -> {
+                    val ver = parsed.queryParameter("cver")
+                    val ua = if (ver == "1.43.32") ANDROID_VR_LEGACY_UA else ANDROID_VR_UA
+                    mapOf("User-Agent" to ua)
+                }
+                name == "ANDROID_MUSIC" -> mapOf("User-Agent" to ANDROID_MUSIC_UA)
+                name.startsWith("ANDROID") -> mapOf("User-Agent" to ANDROID_UA)
+                name == "WEB_REMIX" -> mapOf(
+                    "User-Agent" to CHROME_UA,
+                    "Origin" to "https://music.youtube.com",
+                    "Referer" to "https://music.youtube.com/",
+                )
+                name.startsWith("WEB") || name == "MWEB" -> mapOf(
+                    "User-Agent" to CHROME_UA,
+                    "Origin" to "https://www.youtube.com",
+                    "Referer" to "https://www.youtube.com/",
+                )
+                name.startsWith("TVHTML5") -> mapOf(
+                    "User-Agent" to TV_UA,
+                    "Origin" to "https://www.youtube.com",
+                    "Referer" to "https://www.youtube.com/",
+                )
+                else -> mapOf("User-Agent" to IOS_UA)
+            }
+        }
+
+        private fun rangeBytesFor(url: String): Long {
+            val parsed = url.toHttpUrlOrNull() ?: return Long.MAX_VALUE
+            if (!parsed.host.endsWith("googlevideo.com")) return Long.MAX_VALUE
+            val name = parsed.queryParameter("c")?.uppercase(java.util.Locale.ROOT)
+            return if (name == "ANDROID_VR" || name?.startsWith("TVHTML5_SIMPLY") == true) {
+                512L * 1024L
+            } else {
+                1024L * 1024L
+            }
+        }
+
+        private const val IOS_UA =
+            "com.google.ios.youtube/21.26.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)"
+        private const val ANDROID_UA =
+            "com.google.android.youtube/21.26.364 (Linux; U; Android 15; en_US; Pixel 9 Pro; Build/AP4A.250205.002; Cronet/132.0.6834.79) gzip"
+        private const val ANDROID_MUSIC_UA =
+            "com.google.android.apps.youtube.music/8.39.42 (Linux; U; Android 15; en_US; Pixel 9 Pro; Build/AP4A.250205.002) gzip"
+        private const val ANDROID_VR_UA =
+            "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"
+        private const val ANDROID_VR_LEGACY_UA =
+            "com.google.android.apps.youtube.vr.oculus/1.43.32 (Linux; U; Android 12; en_US; Quest 3; Build/SQ3A.220605.009.A1; Cronet/107.0.5284.2)"
+        private const val TV_UA =
+            "Mozilla/5.0(SMART-TV; Linux; Tizen 4.0.0.2) AppleWebkit/605.1.15 (KHTML, like Gecko) SamsungBrowser/9.2 TV Safari/605.1.15"
+
+        private fun isLiveUrl(url: String): Boolean {
+            val parsed = url.toHttpUrlOrNull() ?: return false
+            return parsed.queryParameter("live") == "1" ||
+                parsed.queryParameter("source") == "yt_live_broadcast"
+        }
+
+        private fun rankAudioStreams(streams: List<AudioStream>): List<AudioStream> {
+            val progressive = streams.filter {
+                !it.content.isNullOrBlank() &&
+                    it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP &&
+                    !isLiveUrl(it.content)
+            }
+            val pool = progressive.ifEmpty {
+                streams.filter { !it.content.isNullOrBlank() && !isLiveUrl(it.content) }
+            }
+            return pool.sortedWith(
+                compareByDescending<AudioStream> { it.format == MediaFormat.M4A }
+                    .thenByDescending { it.format == MediaFormat.WEBMA_OPUS }
+                    .thenByDescending {
+                        // Sweet spot: highest quality up to ~200 kbps first, avoiding oversized outliers
+                        if (it.averageBitrate in 96..256) it.averageBitrate else it.averageBitrate / 2
+                    }
+            )
+        }
+
+        private fun probeAudioUrl(url: String): Boolean {
+            val parsed = url.toHttpUrlOrNull() ?: return false
+            val length = parsed.queryParameter("clen")?.toLongOrNull()
+            val start = if (length != null && length > AUTH_BOUNDARY_BYTES + PROBE_READ_BYTES) {
+                AUTH_BOUNDARY_BYTES
+            } else {
+                0L
+            }
+            val window = rangeBytesFor(url)
+            val range = when {
+                window != Long.MAX_VALUE -> "bytes=$start-${minOf(start + window, length ?: Long.MAX_VALUE) - 1}"
+                length != null -> "bytes=$start-${length - 1}"
+                else -> "bytes=$start-"
+            }
+            val builder = okhttp3.Request.Builder()
+                .url(url)
+                .header("Range", range)
+            mediaHeadersFor(url).forEach { (k, v) -> builder.header(k, v) }
+            return try {
+                proberClient.newCall(builder.build()).execute().use { resp ->
+                    val contentType = resp.header("Content-Type").orEmpty()
+                    if (resp.code !in 200..299 && resp.code != 416) {
+                        Log.w(TAG, "probe HTTP ${resp.code} c=${parsed.queryParameter("c")} type=$contentType itag=${parsed.queryParameter("itag")}")
+                        return false
+                    }
+                    if (!contentType.startsWith("audio/") && !contentType.contains("octet-stream")) {
+                        Log.w(TAG, "probe unexpected content-type: $contentType")
+                        return false
+                    }
+                    resp.body?.source()?.request(PROBE_READ_BYTES) == true
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "probe error: ${e.message}")
+                false
+            }
+        }
+
+        private suspend fun resolveVerifiedStream(
+            videoId: String,
+            excludedUrls: Set<String> = emptySet(),
+        ): ResolvedStream? {
+            ensureNewPipeInitialized()
+            val now = System.currentTimeMillis()
+            recentStreams[videoId]?.let { cached ->
+                if (now - cached.cachedAtMs < URL_TTL_MS && cached.url !in excludedUrls) {
+                    return cached
+                } else {
+                    recentStreams.remove(videoId)
+                }
+            }
+
+            var lastFailure: Exception? = null
+            repeat(EXTRACTION_ATTEMPTS) { attempt ->
+                if (attempt > 0) delay(EXTRACTION_RETRY_MS * attempt)
+                try {
+                    val result = extractionGate.withLock {
+                        withContext(Dispatchers.IO) {
+                            val extractor = ServiceList.YouTube.getStreamExtractor(
+                                "https://www.youtube.com/watch?v=$videoId",
+                            )
+                            extractor.fetchPage()
+                            val durMs = if (extractor.length > 0L) extractor.length * 1000L else 0L
+
+                            // 1. Progressive / direct audio streams — probe each in ranked order until one serves bytes
+                            val ranked = rankAudioStreams(extractor.audioStreams)
+                            for (stream in ranked) {
+                                val url = stream.content ?: continue
+                                if (url in excludedUrls) continue
+                                if (probeAudioUrl(url)) {
+                                    Log.d(TAG, "Picked ${stream.format?.name} @ ${stream.averageBitrate}kbps for $videoId")
+                                    return@withContext ResolvedStream(
+                                        url = url,
+                                        mimeType = stream.format?.mimeType.orEmpty(),
+                                        kbps = stream.averageBitrate,
+                                        durationMs = durMs,
+                                        isHls = stream.deliveryMethod == DeliveryMethod.HLS,
+                                        cachedAtMs = System.currentTimeMillis(),
+                                    )
+                                }
+                            }
+
+                            // 2. Fallback: HLS manifest if available (live/special broadcasts)
+                            val isLive = extractor.streamType == StreamType.LIVE_STREAM ||
+                                extractor.streamType == StreamType.AUDIO_LIVE_STREAM
+                            val hls = extractor.hlsUrl.orEmpty()
+                            if (hls.isNotBlank() && hls !in excludedUrls && (isLive || ranked.isEmpty())) {
+                                return@withContext ResolvedStream(
+                                    url = hls,
+                                    mimeType = MimeTypes.APPLICATION_M3U8,
+                                    kbps = 0,
+                                    durationMs = durMs,
+                                    isHls = true,
+                                    cachedAtMs = System.currentTimeMillis(),
+                                )
+                            }
+
+                            null
+                        }
+                    }
+                    if (result != null) {
+                        rememberStream(videoId, result)
+                        return result
+                    }
+                    return null
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: LinkageError) {
+                    throw IOException("Extractor cannot run on this device: $e", e)
+                } catch (e: ContentNotAvailableException) {
+                    throw e
+                } catch (e: Exception) {
+                    lastFailure = e
+                    Log.w(TAG, "NewPipe attempt ${attempt + 1} failed for $videoId: ${e.javaClass.simpleName}: ${e.message}")
+                }
+            }
+            throw lastFailure ?: IOException("No playable audio streams found")
+        }
+
+        private fun rememberStream(videoId: String, stream: ResolvedStream) {
+            if (recentStreams.size >= MAX_REMEMBERED) {
+                val cutoff = System.currentTimeMillis() - URL_TTL_MS
+                recentStreams.entries.removeAll { it.value.cachedAtMs < cutoff }
+                if (recentStreams.size >= MAX_REMEMBERED) recentStreams.clear()
+            }
+            recentStreams[videoId] = stream
+        }
+    }
 }

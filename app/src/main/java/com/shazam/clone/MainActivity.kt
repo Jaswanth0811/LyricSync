@@ -32,7 +32,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import com.shazam.clone.model.TrackItem
-import com.shazam.clone.recognition.YouTubeAudioHost
 import com.shazam.clone.service.AutoSyncService
 import com.shazam.clone.service.PopupOverlayService
 import com.shazam.clone.ui.AppScreen
@@ -156,7 +155,7 @@ class MainActivity : ComponentActivity() {
                     if (track != null) {
                         pendingOpenTrack.value = null
                         viewModel.refreshHistory()
-                        viewModel.openTrack(track, fromRecognition = track.hasLiveSyncAnchor)
+                        viewModel.openTrack(track, fromRecognition = true)
                     }
                 }
 
@@ -165,7 +164,6 @@ class MainActivity : ComponentActivity() {
                 }
 
                 CompositionLocalProvider(LocalGlassBlur provides state.settings.glassBlurLevel) {
-                YouTubeAudioHost(viewModel.youtubePlayer)
                 Crossfade(
                     targetState = state.screen,
                     animationSpec = tween(220),
@@ -262,6 +260,7 @@ class MainActivity : ComponentActivity() {
                                     onSelectMode = { viewModel.setDetailMode(it) },
                                     onToggleSave = { viewModel.toggleSaveActiveTrack() },
                                     onToggleYouTubeSong = { viewModel.toggleYouTubeSong(it) },
+                                    onRetryYouTubeSong = { viewModel.retryYouTubeSong(it) },
                                     onSeekYouTubeSong = { viewModel.youtubePlayer.seekTo(it) },
                                     onSeekManualOrLive = { viewModel.seekManualOrLive(it) },
                                     onToggleLiveClock = { viewModel.toggleLiveClock() },
